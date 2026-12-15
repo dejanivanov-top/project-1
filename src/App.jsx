@@ -5,6 +5,7 @@ import { ComingSoonPage } from './pages/ComingSoonPage'
 import { LoginPage } from './pages/LoginPage'
 import { MyUseCasesPage } from './pages/MyUseCasesPage'
 import { NotFoundPage } from './pages/NotFoundPage'
+import { ReviewPage } from './pages/ReviewPage'
 import { SignUpPage } from './pages/SignUpPage'
 import { UseCaseFormPage } from './pages/UseCaseFormPage'
 
@@ -24,7 +25,7 @@ export function AppRoutes() {
           <Route path="/my-use-cases/:id/edit" element={<UseCaseFormPage />} />
 
           <Route element={<RequireManager />}>
-            <Route path="/review" element={<ComingSoonPage title="Review" />} />
+            <Route path="/review" element={<ReviewPage />} />
             <Route path="/dashboard" element={<ComingSoonPage title="Dashboard" />} />
           </Route>
         </Route>

@@ -50,3 +50,30 @@ export async function deleteUseCase(id) {
   if (error) throw error
   if (count === 0) throw Object.assign(new Error('This use case was not found.'), { code: 'PGRST116' })
 }
+
+// Manager review: every use case with its author's name. RLS returns all
+// rows only to managers; employees get just their own.
+export async function fetchAllUseCases() {
+  return unwrap(
+    await supabase
+      .from('use_cases')
+      .select(
+        'id, title, problem, ai_tool, hours_saved_per_week, status, manager_comment, created_at, department_id, ' +
+          'author:profiles(full_name), departments(name)',
+      )
+      .order('created_at', { ascending: false }),
+  )
+}
+
+// Sends only the two review fields. The database trigger refuses any other
+// change a manager tries to make to someone else's use case.
+export async function reviewUseCase(id, review) {
+  const { data, error } = await supabase
+    .from('use_cases')
+    .update(review)
+    .eq('id', id)
+    .select('id, status, manager_comment')
+  if (error) throw error
+  if (!data?.length) throw Object.assign(new Error('This use case was not found.'), { code: 'PGRST116' })
+  return data[0]
+}
