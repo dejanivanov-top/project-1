@@ -100,3 +100,17 @@ from unnest(array['ChatGPT','Claude','Copilot','Gemini','Other']) as t(tool)
 left join public.use_cases u on u.ai_tool = t.tool
 group by t.tool order by use_cases desc, t.tool;
 ```
+
+**Use cases per category (all statuses; Uncategorized only if any)**
+```sql
+select coalesce(c.category, 'Uncategorized') as category, count(u.id) as use_cases
+from (select unnest(array['Writing','Analysis','Customer support','Coding','Research','Automation','Other']) as category
+      union all select null) c
+left join public.use_cases u
+  on u.category = c.category
+  or (c.category is null and (u.category is null or u.category not in
+      ('Writing','Analysis','Customer support','Coding','Research','Automation','Other')))
+group by c.category
+having c.category is not null or count(u.id) > 0
+order by (c.category is null), use_cases desc, category;
+```

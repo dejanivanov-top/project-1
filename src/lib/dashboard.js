@@ -1,7 +1,7 @@
 // Dashboard metrics. Built with the new-dashboard-card skill
 // (.claude/skills/new-dashboard-card/SKILL.md): pure functions over the
 // use-case rows a manager can read, one per card, each with its rule below.
-import { AI_TOOLS, STATUSES } from './constants'
+import { AI_TOOLS, CATEGORIES, STATUSES } from './constants'
 
 // ---------------------------------------------------------------------------
 // Shared helpers
@@ -87,4 +87,24 @@ export function toolUsage(useCases) {
     value: active.filter((uc) => uc.ai_tool === tool).length,
     hours: sumHours(inUse.filter((uc) => uc.ai_tool === tool)),
   })).sort(byValueThenName)
+}
+
+// ---------------------------------------------------------------------------
+/**
+ * Card 5. Use cases per category.
+ * Rule: count of use cases per AI-assigned category over all statuses; all
+ * seven categories listed (zeros included), most first, ties alphabetical.
+ * Use cases not categorized yet (or with an unknown value) are counted in a
+ * final "Uncategorized" row, shown only when there are any.
+ * @returns {{ key: string, label: string, value: number }[]}
+ */
+export function countByCategory(useCases) {
+  const rows = CATEGORIES.map((category) => ({
+    key: category,
+    label: category,
+    value: useCases.filter((uc) => uc.category === category).length,
+  })).sort(byValueThenName)
+  const uncategorized = useCases.filter((uc) => !CATEGORIES.includes(uc.category)).length
+  if (uncategorized > 0) rows.push({ key: 'uncategorized', label: 'Uncategorized', value: uncategorized })
+  return rows
 }

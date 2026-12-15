@@ -242,6 +242,56 @@ begin
   end;
 end $$;
 
+-- 10. The category is set only by the server (the categorize-use-case Edge
+--     Function, which uses the service role). Users can't set or change it.
+select pg_temp.act_as('e2000000-0000-4000-8000-000000000002');
+do $
+begin
+  begin
+    insert into public.use_cases (title, problem, ai_tool, department_id, category)
+    values ('Self-categorized', 'x', 'Claude', (select id from public.departments where name = 'IT'), 'Coding');
+    raise exception 'FAIL 10: employee set a category on create';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    update public.use_cases set category = 'Coding' where id = 'c2000000-0000-4000-8000-000000000002';
+    raise exception 'FAIL 10b: employee changed the category of own use case';
+  exception when insufficient_privilege then null;
+  end;
+end $;
+
+select pg_temp.act_as('e3000000-0000-4000-8000-000000000003');
+do $
+begin
+  begin
+    update public.use_cases set category = 'Writing' where id = 'c2000000-0000-4000-8000-000000000002';
+    raise exception 'FAIL 10c: manager changed a category by hand';
+  exception when insufficient_privilege then null;
+  end;
+end $;
+
+-- As the server (no user id, like the Edge Function's service-role client).
+select pg_temp.reset_user();
+do $
+begin
+  update public.use_cases set category = 'Research' where id = 'c2000000-0000-4000-8000-000000000002';
+  if not found then raise exception 'FAIL 10d: the server could not save a category'; end if;
+  begin
+    update public.use_cases set category = 'Poetry' where id = 'c2000000-0000-4000-8000-000000000002';
+    raise exception 'FAIL 10e: an unknown category was accepted';
+  exception when check_violation then null;
+  end;
+end $;
+
+-- The employee can read the category the server set.
+select pg_temp.act_as('e2000000-0000-4000-8000-000000000002');
+do $
+begin
+  if (select category from public.use_cases where id = 'c2000000-0000-4000-8000-000000000002') is distinct from 'Research' then
+    raise exception 'FAIL 10f: employee cannot read the saved category';
+  end if;
+end $;
+
 select pg_temp.reset_user();
 select 'ALL SECURITY TESTS PASSED' as result;
 

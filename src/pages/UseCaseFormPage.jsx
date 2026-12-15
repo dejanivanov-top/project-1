@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { useAuth } from '../auth/AuthContext'
-import { createUseCase, fetchDepartments, fetchMyUseCase, updateUseCase } from '../lib/api'
+import { categorizeUseCase, createUseCase, fetchDepartments, fetchMyUseCase, updateUseCase } from '../lib/api'
 import { AI_TOOLS } from '../lib/constants'
 import { friendlyError } from '../lib/errors'
 import { buildUseCasePayload, validateUseCase } from '../lib/validation'
@@ -76,7 +76,11 @@ export function UseCaseFormPage() {
     try {
       const payload = buildUseCasePayload(values)
       if (isEdit) await updateUseCase(id, payload)
-      else await createUseCase(payload)
+      else {
+        const created = await createUseCase(payload)
+        // Runs in the background; My use cases shows the category when it lands.
+        categorizeUseCase({ id: created.id, title: payload.title, problem: payload.problem })
+      }
       navigate('/my-use-cases', { state: { notice: isEdit ? 'Use case updated.' : 'Use case added.' } })
     } catch (err) {
       setError(friendlyError(err))

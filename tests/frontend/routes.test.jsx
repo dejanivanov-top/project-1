@@ -7,6 +7,7 @@ vi.mock('../../src/lib/api', () => ({
   fetchMyUseCases: vi.fn(async () => []),
   fetchDepartments: vi.fn(async () => []),
   fetchMyUseCase: vi.fn(async () => null),
+  pendingCategory: vi.fn(() => null),
 }))
 
 describe('route protection', () => {

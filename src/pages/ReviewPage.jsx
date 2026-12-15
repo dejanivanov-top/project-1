@@ -4,7 +4,7 @@ import { fetchAllUseCases, fetchDepartments, reviewUseCase } from '../lib/api'
 import { STATUSES } from '../lib/constants'
 import { friendlyError } from '../lib/errors'
 import { buildReviewPayload, filterUseCases, readFilters } from '../lib/review'
-import { Alert, Button, Select, Spinner, StatusBadge, Textarea } from '../components/ui'
+import { Alert, Button, CategoryBadge, Select, Spinner, StatusBadge, Textarea } from '../components/ui'
 
 const dateFormat = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
 
@@ -67,7 +67,10 @@ function ReviewRow({ useCase, onSaved }) {
             <span>{dateFormat.format(new Date(useCase.created_at))}</span>
           </p>
         </div>
-        <StatusBadge status={useCase.status} />
+        <div className="flex items-center gap-2">
+          <CategoryBadge category={useCase.category} />
+          <StatusBadge status={useCase.status} />
+        </div>
       </div>
 
       <details className="mt-2 text-sm">

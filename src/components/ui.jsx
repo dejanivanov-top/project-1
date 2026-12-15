@@ -98,3 +98,24 @@ export function StatusBadge({ status }) {
     </span>
   )
 }
+
+export function CategoryBadge({ category, pending = false }) {
+  if (pending) {
+    return (
+      <span className="inline-flex items-center rounded-full border border-dashed border-stone-300 px-2 py-0.5 text-xs text-stone-500">
+        Categorizing…
+      </span>
+    )
+  }
+  return (
+    <span
+      className={
+        'inline-flex items-center rounded-full px-2 py-0.5 text-xs ' +
+        (category ? 'bg-indigo-50 text-indigo-700 ring-1 ring-indigo-200' : 'bg-stone-100 text-stone-500')
+      }
+      title="Set automatically by AI"
+    >
+      {category ?? 'Uncategorized'}
+    </span>
+  )
+}
