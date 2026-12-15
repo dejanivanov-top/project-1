@@ -1,7 +1,7 @@
 import { Navigate, Route, Routes } from 'react-router'
 import { PublicOnly, RequireAuth, RequireManager } from './auth/guards'
 import { Layout } from './components/Layout'
-import { ComingSoonPage } from './pages/ComingSoonPage'
+import { DashboardPage } from './pages/DashboardPage'
 import { LoginPage } from './pages/LoginPage'
 import { MyUseCasesPage } from './pages/MyUseCasesPage'
 import { NotFoundPage } from './pages/NotFoundPage'
@@ -26,7 +26,7 @@ export function AppRoutes() {
 
           <Route element={<RequireManager />}>
             <Route path="/review" element={<ReviewPage />} />
-            <Route path="/dashboard" element={<ComingSoonPage title="Dashboard" />} />
+            <Route path="/dashboard" element={<DashboardPage />} />
           </Route>
         </Route>
 

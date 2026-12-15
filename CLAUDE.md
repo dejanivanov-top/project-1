@@ -21,6 +21,7 @@ AI use-case tracker: employees log how they use AI at work, a manager reviews th
 - `src/pages/` holds one component per page. `src/components/` holds the layout (header, nav, footer) and small UI pieces.
 - "My use cases" queries filter by `user_id` as well as relying on RLS, because managers can read every row.
 - Manager review (`/review`) loads every use case with the author name (`author:profiles(full_name)`), filters on the client, and keeps the filters in the address (`?status=&department=`). Saving sends only `status` and `manager_comment` (`src/lib/review.js`).
+- Manager dashboard (`/dashboard`) computes every card in the browser from the rows managers can read, using pure functions in `src/lib/dashboard.js`. Hours count **only `In use`** use cases. To add or change a dashboard card, use the project skill `/new-dashboard-card` ([.claude/skills/new-dashboard-card/SKILL.md](.claude/skills/new-dashboard-card/SKILL.md)): it holds the conventions, the steps and a SQL cross-check query for every card.
 - `vercel.json` builds the app and rewrites every path to `index.html`, so refreshing a page doesn't return a 404.
 
 ## Workflow
