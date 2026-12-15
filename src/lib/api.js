@@ -52,7 +52,11 @@ export async function deleteUseCase(id, screenshotPath = null) {
   const { error, count } = await supabase.from('use_cases').delete({ count: 'exact' }).eq('id', id)
   if (error) throw error
   if (count === 0) throw Object.assign(new Error('This use case was not found.'), { code: 'PGRST116' })
-  if (screenshotPath) await supabase.storage.from(SCREENSHOT_BUCKET).remove([screenshotPath])
+  if (screenshotPath) {
+    // The use case is gone either way; report a file left behind.
+    const { error: removeError } = await supabase.storage.from(SCREENSHOT_BUCKET).remove([screenshotPath])
+    if (removeError) console.warn('Could not delete the screenshot of the deleted use case', removeError.message)
+  }
 }
 
 // Manager review: every use case with its author's name. RLS returns all
@@ -82,18 +86,21 @@ export async function reviewUseCase(id, review) {
   return data[0]
 }
 
-// Auto-categorization. The categorize-use-case Edge Function asks Claude for a
-// category and saves it itself (users can't write the column). It runs in the
-// background after a create: a failure never blocks or undoes the create, the
-// use case just stays "Uncategorized".
+// Auto-categorization. The categorize-use-case Edge Function reads the stored
+// title and problem, asks Claude for a category and saves it itself (users
+// can't write the column). It runs in the background after a create, and after
+// an edit that changes the title or problem: a failure never blocks or undoes
+// the save, the use case just keeps its old category or stays "Uncategorized".
 const pendingCategories = new Map()
 
-export function categorizeUseCase({ id, title, problem }) {
+export function categorizeUseCase({ id }) {
   const request = supabase.functions
-    .invoke('categorize-use-case', { body: { use_case_id: id, title, problem } })
+    .invoke('categorize-use-case', { body: { use_case_id: id } })
     .then(({ data, error }) => (error ? null : (data?.category ?? null)))
     .catch(() => null)
-    .finally(() => pendingCategories.delete(id))
+    .finally(() => {
+      if (pendingCategories.get(id) === request) pendingCategories.delete(id)
+    })
   pendingCategories.set(id, request)
   return request
 }
@@ -104,35 +111,38 @@ export function pendingCategory(id) {
   return pendingCategories.get(id) ?? null
 }
 
-// Screenshots. One image per use case, stored privately at
-// <author id>/<use case id>/<file>. Storage policies let only the author
-// upload or delete, and only the author and managers view.
-const EXTENSIONS = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif' }
-
-export function screenshotPathFor({ userId, useCaseId, file, now = Date.now() }) {
-  return `${userId}/${useCaseId}/${now}.${EXTENSIONS[file.type] ?? 'img'}`
+// Screenshots. One image per use case, stored privately at the fixed path
+// <author id>/<use case id>/screenshot: Storage accepts no other name, so a new
+// upload replaces the one file. Policies let only the author upload or delete,
+// and only the author and managers view.
+export function screenshotPathFor({ userId, useCaseId }) {
+  return `${userId}/${useCaseId}/screenshot`
 }
 
-// Uploads a new image, records it on the use case, then removes the old one.
-// If recording fails the new file is removed again, so nothing is orphaned.
+// Uploads (or overwrites) the use case's image and records it on the use case.
+// If recording a first image fails, the uploaded file is removed again.
 export async function attachScreenshot({ userId, useCaseId, file, oldPath = null }) {
   const bucket = supabase.storage.from(SCREENSHOT_BUCKET)
-  const path = screenshotPathFor({ userId, useCaseId, file })
-  const { error: uploadError } = await bucket.upload(path, file, { contentType: file.type, upsert: false })
+  const path = screenshotPathFor({ userId, useCaseId })
+  const { error: uploadError } = await bucket.upload(path, file, { contentType: file.type, upsert: true })
   if (uploadError) throw uploadError
-  const { error: saveError } = await supabase.from('use_cases').update({ screenshot_path: path }).eq('id', useCaseId)
-  if (saveError) {
-    await bucket.remove([path])
-    throw saveError
+  if (oldPath !== path) {
+    const { error: saveError } = await supabase.from('use_cases').update({ screenshot_path: path }).eq('id', useCaseId)
+    if (saveError) {
+      await bucket.remove([path])
+      throw saveError
+    }
   }
-  if (oldPath && oldPath !== path) await bucket.remove([oldPath])
   return path
 }
 
 export async function removeScreenshot({ useCaseId, path }) {
   const { error } = await supabase.from('use_cases').update({ screenshot_path: null }).eq('id', useCaseId)
   if (error) throw error
-  if (path) await supabase.storage.from(SCREENSHOT_BUCKET).remove([path])
+  if (path) {
+    const { error: removeError } = await supabase.storage.from(SCREENSHOT_BUCKET).remove([path])
+    if (removeError) throw removeError
+  }
 }
 
 // A short-lived link to view a private image. Storage refuses it unless the

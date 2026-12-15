@@ -59,10 +59,10 @@ select pg_temp.act_as('5e100000-0000-4000-8000-000000000001');
 do $$
 begin
   insert into storage.objects (bucket_id, name, owner_id)
-  values ('screenshots', '5e100000-0000-4000-8000-000000000001/5c100000-0000-4000-8000-000000000001/1.png',
+  values ('screenshots', '5e100000-0000-4000-8000-000000000001/5c100000-0000-4000-8000-000000000001/screenshot',
           '5e100000-0000-4000-8000-000000000001');
   update public.use_cases
-     set screenshot_path = '5e100000-0000-4000-8000-000000000001/5c100000-0000-4000-8000-000000000001/1.png'
+     set screenshot_path = '5e100000-0000-4000-8000-000000000001/5c100000-0000-4000-8000-000000000001/screenshot'
    where id = '5c100000-0000-4000-8000-000000000001';
   if not found then raise exception 'FAIL 2: author could not record the screenshot'; end if;
   if (select count(*) from storage.objects where bucket_id = 'screenshots') <> 1 then
@@ -72,15 +72,24 @@ begin
   -- Not into someone else's use case, even inside their own folder.
   begin
     insert into storage.objects (bucket_id, name)
-    values ('screenshots', '5e100000-0000-4000-8000-000000000001/5c200000-0000-4000-8000-000000000002/x.png');
+    values ('screenshots', '5e100000-0000-4000-8000-000000000001/5c200000-0000-4000-8000-000000000002/screenshot');
     raise exception 'FAIL 2c: author uploaded for another user''s use case';
+  exception when insufficient_privilege then null;
+  end;
+
+  -- One file per use case: any other name, even in the author's own folder,
+  -- is refused, so uploads can only overwrite the single screenshot.
+  begin
+    insert into storage.objects (bucket_id, name)
+    values ('screenshots', '5e100000-0000-4000-8000-000000000001/5c100000-0000-4000-8000-000000000001/second.png');
+    raise exception 'FAIL 2e: author stored a second file for one use case';
   exception when insufficient_privilege then null;
   end;
 
   -- The row can't point at a file outside its own author/use case folder.
   begin
     update public.use_cases
-       set screenshot_path = '5e200000-0000-4000-8000-000000000002/5c200000-0000-4000-8000-000000000002/1.png'
+       set screenshot_path = '5e200000-0000-4000-8000-000000000002/5c200000-0000-4000-8000-000000000002/screenshot'
      where id = '5c100000-0000-4000-8000-000000000001';
     raise exception 'FAIL 2d: a use case pointed at another user''s file';
   exception when check_violation then null;
@@ -88,6 +97,8 @@ begin
 end $$;
 
 -- 3. Another employee can't see, upload over, rename or delete it.
+--    (Inserting the same name again fails on the unique name; for another
+--    employee the policy refuses it first.)
 select pg_temp.act_as('5e200000-0000-4000-8000-000000000002');
 do $$
 begin
@@ -96,7 +107,7 @@ begin
   end if;
   begin
     insert into storage.objects (bucket_id, name)
-    values ('screenshots', '5e100000-0000-4000-8000-000000000001/5c100000-0000-4000-8000-000000000001/2.png');
+    values ('screenshots', '5e100000-0000-4000-8000-000000000001/5c100000-0000-4000-8000-000000000001/screenshot');
     raise exception 'FAIL 3b: employee uploaded into another employee''s folder';
   exception when insufficient_privilege then null;
   end;
@@ -115,7 +126,7 @@ begin
   end if;
   begin
     insert into storage.objects (bucket_id, name)
-    values ('screenshots', '5e100000-0000-4000-8000-000000000001/5c100000-0000-4000-8000-000000000001/3.png');
+    values ('screenshots', '5e100000-0000-4000-8000-000000000001/5c100000-0000-4000-8000-000000000001/screenshot');
     raise exception 'FAIL 4b: manager uploaded a screenshot';
   exception when insufficient_privilege then null;
   end;

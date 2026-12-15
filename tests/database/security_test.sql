@@ -245,7 +245,7 @@ end $$;
 -- 10. The category is set only by the server (the categorize-use-case Edge
 --     Function, which uses the service role). Users can't set or change it.
 select pg_temp.act_as('e2000000-0000-4000-8000-000000000002');
-do $
+do $$
 begin
   begin
     insert into public.use_cases (title, problem, ai_tool, department_id, category)
@@ -258,21 +258,21 @@ begin
     raise exception 'FAIL 10b: employee changed the category of own use case';
   exception when insufficient_privilege then null;
   end;
-end $;
+end $$;
 
 select pg_temp.act_as('e3000000-0000-4000-8000-000000000003');
-do $
+do $$
 begin
   begin
     update public.use_cases set category = 'Writing' where id = 'c2000000-0000-4000-8000-000000000002';
     raise exception 'FAIL 10c: manager changed a category by hand';
   exception when insufficient_privilege then null;
   end;
-end $;
+end $$;
 
 -- As the server (no user id, like the Edge Function's service-role client).
 select pg_temp.reset_user();
-do $
+do $$
 begin
   update public.use_cases set category = 'Research' where id = 'c2000000-0000-4000-8000-000000000002';
   if not found then raise exception 'FAIL 10d: the server could not save a category'; end if;
@@ -281,16 +281,55 @@ begin
     raise exception 'FAIL 10e: an unknown category was accepted';
   exception when check_violation then null;
   end;
-end $;
+end $$;
 
 -- The employee can read the category the server set.
 select pg_temp.act_as('e2000000-0000-4000-8000-000000000002');
-do $
+do $$
 begin
   if (select category from public.use_cases where id = 'c2000000-0000-4000-8000-000000000002') is distinct from 'Research' then
     raise exception 'FAIL 10f: employee cannot read the saved category';
   end if;
-end $;
+end $$;
+
+-- 11. Users can't set the record of which text a category belongs to, and a
+--     category save by the server keeps the "last changed" time.
+select pg_temp.act_as('e2000000-0000-4000-8000-000000000002');
+do $$
+begin
+  begin
+    update public.use_cases set categorized_hash = 'x' where id = 'c2000000-0000-4000-8000-000000000002';
+    raise exception 'FAIL 11: employee set categorized_hash';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+
+select pg_temp.reset_user();
+do $$
+declare before timestamptz;
+begin
+  update public.use_cases set updated_at = now() - interval '1 day' where id = 'c2000000-0000-4000-8000-000000000002';
+  select updated_at into before from public.use_cases where id = 'c2000000-0000-4000-8000-000000000002';
+  -- The server write must not bump it ...
+  update public.use_cases set category = 'Coding', categorized_hash = text_hash
+  where id = 'c2000000-0000-4000-8000-000000000002';
+  if (select updated_at from public.use_cases where id = 'c2000000-0000-4000-8000-000000000002') <> before then
+    raise exception 'FAIL 11b: a category save changed updated_at';
+  end if;
+end $$;
+
+-- ... but a real edit by the author still does, and makes the category stale.
+select pg_temp.act_as('e2000000-0000-4000-8000-000000000002');
+do $$
+begin
+  update public.use_cases set title = 'Emp2 case renamed' where id = 'c2000000-0000-4000-8000-000000000002';
+  if (select updated_at from public.use_cases where id = 'c2000000-0000-4000-8000-000000000002') < now() - interval '1 minute' then
+    raise exception 'FAIL 11c: an author edit did not update updated_at';
+  end if;
+  if (select categorized_hash = text_hash from public.use_cases where id = 'c2000000-0000-4000-8000-000000000002') then
+    raise exception 'FAIL 11d: the category still counts as current after the text changed';
+  end if;
+end $$;
 
 select pg_temp.reset_user();
 select 'ALL SECURITY TESTS PASSED' as result;
