@@ -17,8 +17,8 @@ AI use-case tracker: employees log how they use AI at work, a manager reviews th
 ## Edge Function
 
 - Code: [supabase/functions/categorize-use-case/](supabase/functions/categorize-use-case/). `categories.ts` holds the pure helpers (tested by Vitest); `index.ts` is the Deno handler.
-- Secrets (set by the owner, never committed): `npx supabase secrets set ANTHROPIC_API_KEY=... --project-ref petaafysahnqoveobcde`. Optional `CATEGORIZE_MODEL` overrides the default model `claude-opus-5-5`.
-- Deploy: `npx supabase functions deploy categorize-use-case --project-ref petaafysahnqoveobcde --no-verify-jwt` (after `npx supabase login`). The function checks the caller itself with `auth.getUser`, because the gateway JWT check does not accept the new publishable keys and signing keys. Version 1 was deployed through the Supabase MCP connector (same code, `verify_jwt` off) because the CLI login failed on this machine; later deploys can use the CLI command.
+- Secrets (set by the owner, never committed): `npx supabase secrets set ANTHROPIC_API_KEY=... --remote=petaafysahnqoveobcde`. Optional `CATEGORIZE_MODEL` overrides the default model `claude-opus-5-5`.
+- Deploy: `npx supabase functions deploy categorize-use-case --remote=petaafysahnqoveobcde --no-verify-jwt` (after `npx supabase login`). The function checks the caller itself with `auth.getUser`, because the gateway JWT check does not accept the new publishable keys and signing keys. The CLI asks for confirmation before changing production (`--yes` skips it, so use it only once the owner has agreed).
 - The service role may only read `id` and write `category` on `use_cases` (migration `grant_service_role_category`); the security migration gives it no other table rights.
 
 ## Frontend layout
