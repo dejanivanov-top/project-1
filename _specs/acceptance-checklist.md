@@ -18,7 +18,7 @@ The grader checks the deployed app against this list. Every feature spec should 
 
 | Item | Delivered by |
 |---|---|
-| https, login page loads | Netlify deploy, login page |
+| https, login page loads | Vercel deploy, login page |
 | Sign up, log in, log out | Auth pages; sign-up trigger creates an `employee` profile |
 | New use case starts as Idea | Database default and the employee lock on `status` |
 | Edit and delete own use case | Employee RLS policies, My use cases forms |
@@ -27,5 +27,5 @@ The grader checks the deployed app against this list. Every feature spec should 
 | Filter, change status, comment | Manager review page, manager update rights |
 | Employee sees the new status and comment | Employee can read, but not change, both fields |
 | Dashboard numbers match | Dashboard queries (`In use` only for hours) |
-| Refresh doesn't 404 | Netlify single-page-app redirect rule |
+| Refresh doesn't 404 | Vercel single-page-app rewrite (`vercel.json`) |
 | Footer GitHub link | Shared layout footer |

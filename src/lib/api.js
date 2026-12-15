@@ -1,0 +1,52 @@
+import { supabase } from './supabase'
+
+function unwrap({ data, error }) {
+  if (error) throw error
+  return data
+}
+
+export async function fetchDepartments() {
+  return unwrap(await supabase.from('departments').select('id, name').order('name'))
+}
+
+export async function fetchProfile(userId) {
+  return unwrap(
+    await supabase
+      .from('profiles')
+      .select('id, full_name, role, department_id, departments(name)')
+      .eq('id', userId)
+      .maybeSingle(),
+  )
+}
+
+// Filtered by author as well as by RLS: a manager can read every use case,
+// but "My use cases" must show only their own.
+export async function fetchMyUseCases(userId) {
+  return unwrap(
+    await supabase
+      .from('use_cases')
+      .select('id, title, ai_tool, hours_saved_per_week, status, manager_comment, created_at, departments(name)')
+      .eq('user_id', userId)
+      .order('created_at', { ascending: false }),
+  )
+}
+
+export async function fetchMyUseCase(id, userId) {
+  return unwrap(
+    await supabase.from('use_cases').select('*').eq('id', id).eq('user_id', userId).maybeSingle(),
+  )
+}
+
+export async function createUseCase(payload) {
+  return unwrap(await supabase.from('use_cases').insert(payload).select('id').single())
+}
+
+export async function updateUseCase(id, payload) {
+  return unwrap(await supabase.from('use_cases').update(payload).eq('id', id).select('id').single())
+}
+
+export async function deleteUseCase(id) {
+  const { error, count } = await supabase.from('use_cases').delete({ count: 'exact' }).eq('id', id)
+  if (error) throw error
+  if (count === 0) throw Object.assign(new Error('This use case was not found.'), { code: 'PGRST116' })
+}

@@ -1,0 +1,119 @@
+import { screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import * as api from '../../src/lib/api'
+import { renderApp } from './helpers'
+
+vi.mock('../../src/lib/api', () => ({
+  fetchMyUseCases: vi.fn(),
+  fetchDepartments: vi.fn(),
+  fetchMyUseCase: vi.fn(),
+  createUseCase: vi.fn(),
+  updateUseCase: vi.fn(),
+  deleteUseCase: vi.fn(),
+}))
+
+const rows = [
+  { id: 'u2', title: 'Newest case', ai_tool: 'Claude', hours_saved_per_week: 2, status: 'Idea', manager_comment: null, created_at: '2026-12-15' },
+  { id: 'u1', title: 'Older case', ai_tool: 'ChatGPT', hours_saved_per_week: 1.5, status: 'In use', manager_comment: 'Great, keep going', created_at: '2026-12-01' },
+]
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  api.fetchMyUseCases.mockResolvedValue(rows)
+  api.fetchDepartments.mockResolvedValue([
+    { id: 'd-it', name: 'IT' },
+    { id: 'd-sales', name: 'Sales' },
+  ])
+  api.deleteUseCase.mockResolvedValue()
+  api.createUseCase.mockResolvedValue({ id: 'new' })
+})
+
+describe('My use cases', () => {
+  it('loads only the current user\'s use cases and shows them in the order given (newest first)', async () => {
+    renderApp('/my-use-cases')
+    const list = await screen.findByRole('list', { name: 'My use cases' })
+    expect(api.fetchMyUseCases).toHaveBeenCalledWith('user-1')
+    const titles = within(list).getAllByRole('heading').map((h) => h.textContent)
+    expect(titles).toEqual(['Newest case', 'Older case'])
+    expect(within(list).getByText('In use')).toBeInTheDocument()
+    expect(within(list).getByText(/Great, keep going/)).toBeInTheDocument()
+  })
+
+  it('shows an empty state when there are no use cases', async () => {
+    api.fetchMyUseCases.mockResolvedValue([])
+    renderApp('/my-use-cases')
+    expect(await screen.findByText('No use cases yet')).toBeInTheDocument()
+  })
+
+  it('asks for confirmation before deleting', async () => {
+    const user = userEvent.setup()
+    renderApp('/my-use-cases')
+    const list = await screen.findByRole('list', { name: 'My use cases' })
+    const first = within(list).getAllByRole('listitem')[0]
+
+    await user.click(within(first).getByRole('button', { name: 'Delete' }))
+    expect(api.deleteUseCase).not.toHaveBeenCalled()
+
+    await user.click(within(first).getByRole('button', { name: 'Yes, delete' }))
+    expect(api.deleteUseCase).toHaveBeenCalledWith('u2')
+    await waitFor(() => expect(screen.queryByText('Newest case')).not.toBeInTheDocument())
+  })
+})
+
+describe('Use case form', () => {
+  it('loads departments from the database and defaults to the profile department', async () => {
+    renderApp('/my-use-cases/new')
+    const dept = await screen.findByLabelText('Department')
+    expect(within(dept).getAllByRole('option').map((o) => o.textContent)).toEqual(['Choose…', 'IT', 'Sales'])
+    expect(dept).toHaveValue('d-sales')
+  })
+
+  it('shows errors and does not save an invalid form', async () => {
+    const user = userEvent.setup()
+    renderApp('/my-use-cases/new')
+    await user.click(await screen.findByRole('button', { name: 'Add use case' }))
+    expect(screen.getByText('Title is required.')).toBeInTheDocument()
+    expect(screen.getByText('Choose an AI tool.')).toBeInTheDocument()
+    expect(api.createUseCase).not.toHaveBeenCalled()
+  })
+
+  it('creates a use case without sending status or manager comment', async () => {
+    const user = userEvent.setup()
+    renderApp('/my-use-cases/new')
+    await user.type(await screen.findByLabelText('Title'), 'Summarise tickets')
+    await user.type(screen.getByLabelText('Problem it solves'), 'Too many tickets to read')
+    await user.selectOptions(screen.getByLabelText('AI tool'), 'Gemini')
+    await user.type(screen.getByLabelText('Hours saved per week'), '2.5')
+    await user.click(screen.getByRole('button', { name: 'Add use case' }))
+
+    await waitFor(() => expect(api.createUseCase).toHaveBeenCalledTimes(1))
+    const payload = api.createUseCase.mock.calls[0][0]
+    expect(payload).toEqual({
+      title: 'Summarise tickets',
+      problem: 'Too many tickets to read',
+      ai_tool: 'Gemini',
+      department_id: 'd-sales',
+      hours_saved_per_week: 2.5,
+    })
+    expect(await screen.findByRole('heading', { name: 'My use cases' })).toBeInTheDocument()
+  })
+
+  it('shows "not found" when editing a use case that is not yours', async () => {
+    api.fetchMyUseCase.mockResolvedValue(null)
+    renderApp('/my-use-cases/someone-else/edit')
+    expect(await screen.findByRole('heading', { name: 'Use case not found' })).toBeInTheDocument()
+  })
+
+  it('shows status and manager comment read-only when editing', async () => {
+    api.fetchMyUseCase.mockResolvedValue({
+      id: 'u1', title: 'Older case', problem: 'p', ai_tool: 'ChatGPT', department_id: 'd-it',
+      hours_saved_per_week: '1.50', status: 'Testing', manager_comment: 'Try it for a month',
+    })
+    renderApp('/my-use-cases/u1/edit')
+    expect(await screen.findByText(/Try it for a month/)).toBeInTheDocument()
+    expect(screen.getByText('Testing')).toBeInTheDocument()
+    expect(screen.queryByLabelText(/status/i)).not.toBeInTheDocument()
+    expect(screen.getByLabelText('Hours saved per week')).toHaveValue(1.5)
+  })
+})

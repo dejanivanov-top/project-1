@@ -4,9 +4,23 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-AI use-case tracker: employees log how they use AI at work, a manager reviews the entries, and a dashboard shows the hours AI saves per week, broken down by tool and by department. It is a Supabase-backed web app deployed on Netlify (free tier).
+AI use-case tracker: employees log how they use AI at work, a manager reviews the entries, and a dashboard shows the hours AI saves per week, broken down by tool and by department. It is a Supabase-backed web app deployed on Vercel (free Hobby plan; moved from Netlify after its free credits ran out).
 
-Status: no app code yet. When the frontend is scaffolded, add its stack and its build, lint and test commands here.
+## Stack and commands
+
+- Vite + React 19 (JavaScript, no TypeScript), React Router, `@supabase/supabase-js`, Tailwind CSS v4 (via `@tailwindcss/vite`). Tests: Vitest + Testing Library (jsdom).
+- `npm run dev` starts the dev server, `npm run build` builds to `dist/`, `npm run lint` runs ESLint and `npm test` runs the Vitest suite in `tests/`.
+- Database security tests: run [tests/database/security_test.sql](tests/database/security_test.sql) in the Supabase SQL editor (or through the MCP `execute_sql`). It rolls back and ends with `ALL SECURITY TESTS PASSED`.
+- `.env` (git-ignored) holds `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`; see `.env.example`. Vercel needs the same two variables (Project Settings → Environment Variables).
+- `package.json` pins `@babel/core` through `overrides`, because `@babel/core` 7.29.20 was published without its matching `@babel/helpers`. Remove the pin once a fixed release exists.
+
+## Frontend layout
+
+- `src/lib/`: the Supabase client, `api.js` (every query), `validation.js` (form rules that mirror the database checks, plus payload builders that never send `status`, `manager_comment` or `role`), `errors.js` (plain-word error messages) and `constants.js` (AI tools, statuses, GitHub URL).
+- `src/auth/`: `AuthProvider` (session, plus the profile and role read from `profiles`) and route guards (`RequireAuth`, `PublicOnly`, `RequireManager`).
+- `src/pages/` holds one component per page. `src/components/` holds the layout (header, nav, footer) and small UI pieces.
+- "My use cases" queries filter by `user_id` as well as relying on RLS, because managers can read every row.
+- `vercel.json` builds the app and rewrites every path to `index.html`, so refreshing a page doesn't return a 404.
 
 ## Workflow
 
@@ -41,7 +55,7 @@ Supabase project: `Project 1` (ref `petaafysahnqoveobcde`, eu-west-1). Do not us
 - A trigger creates each new profile with role `employee`, whatever the client sends. Users cannot update their own `role`.
 - All logged-in users can read `departments`.
 - Base role checks on the `profiles.role` column, never on `user_metadata`, which users can edit.
-- The frontend uses only the anon (publishable) key. The `service_role` key never goes in frontend code, the repository or Netlify.
+- The frontend uses only the anon (publishable) key. The `service_role` key never goes in frontend code, the repository or Vercel.
 - Test each rule as a real employee user. Reading another employee's use case must fail, and so must changing your own `status`.
 
 ## Required features
