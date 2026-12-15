@@ -13,6 +13,7 @@ Status: no app code yet. When the frontend is scaffolded, add its stack and its 
 - Start every feature with `/spec <short idea>` ([.claude/commands/spec.md](.claude/commands/spec.md)). It needs a clean working tree. It creates a `claude/feature/<slug>` branch and writes `_specs/<slug>.md` from [_specs/template.md](_specs/template.md). Plan from that spec.
 - Work on feature branches and merge to `main` through pull requests. Never commit straight to `main`.
 - Each spec asks for tests in `./tests`.
+- The grader tests the deployed app against [_specs/acceptance-checklist.md](_specs/acceptance-checklist.md). Keep every item on it passing.
 
 ## Roles
 
@@ -29,7 +30,7 @@ The table and column names are fixed by the course, so keep them. You may add co
 
 All schema SQL, triggers and RLS policies go in `supabase/migrations/`, so the database can be rebuilt from the repository alone.
 
-Supabase project: `ai-use-case-tracker` (ref `ftcmddrufkebdddabzeq`, eu-central-1).
+Supabase project: `Project 1` (ref `petaafysahnqoveobcde`, eu-west-1). Do not use or copy the older `ai-use-case-tracker` project (`ftcmddrufkebdddabzeq`); this app is rebuilt from scratch.
 
 ## Security rules (enforced in the database, never only in the UI)
 
