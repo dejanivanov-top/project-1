@@ -36,7 +36,7 @@ function UseCaseRow({ useCase, onDeleted }) {
     setDeleting(true)
     setError('')
     try {
-      await deleteUseCase(useCase.id)
+      await deleteUseCase(useCase.id, useCase.screenshot_path ?? null)
       onDeleted(useCase.id)
     } catch (err) {
       setError(friendlyError(err))
@@ -51,6 +51,12 @@ function UseCaseRow({ useCase, onDeleted }) {
           <h2 className="break-words font-medium text-stone-900">{useCase.title}</h2>
           <p className="mt-1 flex flex-wrap gap-x-3 text-sm text-stone-500">
             <span>{useCase.ai_tool}</span>
+            {useCase.screenshot_path && (
+              <>
+                <span aria-hidden>·</span>
+                <span className="text-stone-600">Screenshot attached</span>
+              </>
+            )}
             <span aria-hidden>·</span>
             <span>{formatHours(useCase.hours_saved_per_week)}</span>
             {useCase.departments?.name && (

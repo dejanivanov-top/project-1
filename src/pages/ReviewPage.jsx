@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router'
-import { fetchAllUseCases, fetchDepartments, reviewUseCase } from '../lib/api'
+import { fetchAllUseCases, fetchDepartments, reviewUseCase, screenshotUrl } from '../lib/api'
 import { STATUSES } from '../lib/constants'
 import { friendlyError } from '../lib/errors'
 import { buildReviewPayload, filterUseCases, readFilters } from '../lib/review'
-import { Alert, Button, CategoryBadge, Select, Spinner, StatusBadge, Textarea } from '../components/ui'
+import { Alert, Button, CategoryBadge, ScreenshotViewer, Select, Spinner, StatusBadge, Textarea } from '../components/ui'
 
 const dateFormat = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
 
@@ -77,6 +77,7 @@ function ReviewRow({ useCase, onSaved }) {
         <summary className="cursor-pointer text-stone-600 hover:text-stone-900">Problem</summary>
         <p className="mt-1 whitespace-pre-wrap break-words text-stone-700">{useCase.problem}</p>
       </details>
+      {useCase.screenshot_path && <ScreenshotViewer path={useCase.screenshot_path} getUrl={screenshotUrl} />}
 
       <form onSubmit={handleSave} className="mt-3 grid gap-3 border-t border-stone-100 pt-3 sm:grid-cols-[10rem_1fr]">
         <div>

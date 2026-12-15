@@ -1,3 +1,4 @@
+import { SCREENSHOT_BUCKET } from './constants'
 import { supabase } from './supabase'
 
 function unwrap({ data, error }) {
@@ -25,7 +26,7 @@ export async function fetchMyUseCases(userId) {
   return unwrap(
     await supabase
       .from('use_cases')
-      .select('id, title, ai_tool, category, hours_saved_per_week, status, manager_comment, created_at, departments(name)')
+      .select('id, title, ai_tool, category, hours_saved_per_week, status, manager_comment, screenshot_path, created_at, departments(name)')
       .eq('user_id', userId)
       .order('created_at', { ascending: false }),
   )
@@ -45,10 +46,13 @@ export async function updateUseCase(id, payload) {
   return unwrap(await supabase.from('use_cases').update(payload).eq('id', id).select('id').single())
 }
 
-export async function deleteUseCase(id) {
+// Deletes the row first, then its screenshot (if any), so a failed delete
+// never loses the image. A leftover file is harmless: only its author can see it.
+export async function deleteUseCase(id, screenshotPath = null) {
   const { error, count } = await supabase.from('use_cases').delete({ count: 'exact' }).eq('id', id)
   if (error) throw error
   if (count === 0) throw Object.assign(new Error('This use case was not found.'), { code: 'PGRST116' })
+  if (screenshotPath) await supabase.storage.from(SCREENSHOT_BUCKET).remove([screenshotPath])
 }
 
 // Manager review: every use case with its author's name. RLS returns all
@@ -58,7 +62,7 @@ export async function fetchAllUseCases() {
     await supabase
       .from('use_cases')
       .select(
-        'id, title, problem, ai_tool, category, hours_saved_per_week, status, manager_comment, created_at, department_id, ' +
+        'id, title, problem, ai_tool, category, hours_saved_per_week, status, manager_comment, screenshot_path, created_at, department_id, ' +
           'author:profiles(full_name), departments(name)',
       )
       .order('created_at', { ascending: false }),
@@ -98,4 +102,43 @@ export function categorizeUseCase({ id, title, problem }) {
 // category or null).
 export function pendingCategory(id) {
   return pendingCategories.get(id) ?? null
+}
+
+// Screenshots. One image per use case, stored privately at
+// <author id>/<use case id>/<file>. Storage policies let only the author
+// upload or delete, and only the author and managers view.
+const EXTENSIONS = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif' }
+
+export function screenshotPathFor({ userId, useCaseId, file, now = Date.now() }) {
+  return `${userId}/${useCaseId}/${now}.${EXTENSIONS[file.type] ?? 'img'}`
+}
+
+// Uploads a new image, records it on the use case, then removes the old one.
+// If recording fails the new file is removed again, so nothing is orphaned.
+export async function attachScreenshot({ userId, useCaseId, file, oldPath = null }) {
+  const bucket = supabase.storage.from(SCREENSHOT_BUCKET)
+  const path = screenshotPathFor({ userId, useCaseId, file })
+  const { error: uploadError } = await bucket.upload(path, file, { contentType: file.type, upsert: false })
+  if (uploadError) throw uploadError
+  const { error: saveError } = await supabase.from('use_cases').update({ screenshot_path: path }).eq('id', useCaseId)
+  if (saveError) {
+    await bucket.remove([path])
+    throw saveError
+  }
+  if (oldPath && oldPath !== path) await bucket.remove([oldPath])
+  return path
+}
+
+export async function removeScreenshot({ useCaseId, path }) {
+  const { error } = await supabase.from('use_cases').update({ screenshot_path: null }).eq('id', useCaseId)
+  if (error) throw error
+  if (path) await supabase.storage.from(SCREENSHOT_BUCKET).remove([path])
+}
+
+// A short-lived link to view a private image. Storage refuses it unless the
+// caller is the author or a manager.
+export async function screenshotUrl(path, seconds = 300) {
+  const { data, error } = await supabase.storage.from(SCREENSHOT_BUCKET).createSignedUrl(path, seconds)
+  if (error) throw error
+  return data.signedUrl
 }

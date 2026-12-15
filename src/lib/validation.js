@@ -1,4 +1,4 @@
-import { AI_TOOLS, MIN_PASSWORD_LENGTH } from './constants'
+import { AI_TOOLS, MAX_SCREENSHOT_BYTES, MIN_PASSWORD_LENGTH, SCREENSHOT_TYPES } from './constants'
 
 // Mirrors the database checks so users get feedback before saving.
 // The database still enforces every rule.
@@ -47,4 +47,13 @@ export function validateSignUp(values) {
 // the department is chosen on each use case instead.
 export function buildSignUpMetadata(values) {
   return { full_name: values.fullName.trim() }
+}
+
+// A screenshot must be one image of an allowed type, at most 5 MB. Returns an
+// error message, or '' when the file is fine (or there is no file).
+export function validateScreenshot(file) {
+  if (!file) return ''
+  if (!SCREENSHOT_TYPES.includes(file.type)) return 'Choose a PNG, JPEG, WebP or GIF image.'
+  if (file.size > MAX_SCREENSHOT_BYTES) return 'The image is larger than 5 MB. Choose a smaller one.'
+  return ''
 }

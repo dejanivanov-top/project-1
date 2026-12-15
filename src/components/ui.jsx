@@ -1,3 +1,5 @@
+import { useState } from 'react'
+
 const inputBase =
   'mt-1 block w-full rounded-lg border bg-white px-3 py-2 text-sm shadow-sm outline-none transition ' +
   'focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20 disabled:bg-stone-100'
@@ -117,5 +119,42 @@ export function CategoryBadge({ category, pending = false }) {
     >
       {category ?? 'Uncategorized'}
     </span>
+  )
+}
+
+// Opens a private screenshot in place. A fresh short-lived link is made each
+// time it is opened, so an expired link never shows a broken image.
+export function ScreenshotViewer({ path, getUrl }) {
+  const [state, setState] = useState({ open: false, url: '', error: '' })
+
+  async function toggle() {
+    if (state.open) return setState({ open: false, url: '', error: '' })
+    setState({ open: true, url: '', error: '' })
+    try {
+      setState({ open: true, url: await getUrl(path), error: '' })
+    } catch {
+      setState({ open: true, url: '', error: 'The screenshot could not be loaded.' })
+    }
+  }
+
+  return (
+    <div className="mt-2 text-sm">
+      <button type="button" onClick={toggle} aria-expanded={state.open} className="font-medium text-teal-800 hover:underline">
+        {state.open ? 'Hide screenshot' : 'View screenshot'}
+      </button>
+      {state.open && (
+        <div className="mt-2">
+          {state.error ? (
+            <p className="text-red-700">{state.error}</p>
+          ) : state.url ? (
+            <a href={state.url} target="_blank" rel="noreferrer">
+              <img src={state.url} alt="Screenshot attached to this use case" className="max-h-80 max-w-full rounded-lg border border-stone-200 object-contain" />
+            </a>
+          ) : (
+            <p className="text-stone-500">Loading…</p>
+          )}
+        </div>
+      )}
+    </div>
   )
 }

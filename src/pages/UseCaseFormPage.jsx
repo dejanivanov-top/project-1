@@ -1,11 +1,78 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { useAuth } from '../auth/AuthContext'
-import { categorizeUseCase, createUseCase, fetchDepartments, fetchMyUseCase, updateUseCase } from '../lib/api'
-import { AI_TOOLS } from '../lib/constants'
+import {
+  attachScreenshot,
+  categorizeUseCase,
+  createUseCase,
+  fetchDepartments,
+  fetchMyUseCase,
+  removeScreenshot,
+  screenshotUrl,
+  updateUseCase,
+} from '../lib/api'
+import { AI_TOOLS, SCREENSHOT_TYPES } from '../lib/constants'
 import { friendlyError } from '../lib/errors'
-import { buildUseCasePayload, validateUseCase } from '../lib/validation'
+import { buildUseCasePayload, validateScreenshot, validateUseCase } from '../lib/validation'
 import { Alert, Button, Field, Input, Select, Spinner, StatusBadge, Textarea } from '../components/ui'
+
+// The screenshot field: pick one image, preview it, or keep / remove the
+// current one. The image is saved after the use case itself.
+function ScreenshotField({ file, onFile, error, existingUrl, removing, onToggleRemove }) {
+  const [preview, setPreview] = useState('')
+
+  useEffect(() => {
+    if (!file) return
+    const url = URL.createObjectURL(file)
+    // A preview URL for the picked file; revoked when it changes.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setPreview(url)
+    return () => URL.revokeObjectURL(url)
+  }, [file])
+
+  const shown = file ? preview : removing ? '' : existingUrl
+
+  return (
+    <Field
+      label="Screenshot (optional)"
+      id="screenshot"
+      error={error}
+      hint="One PNG, JPEG, WebP or GIF image, up to 5 MB. Only you and managers can see it."
+    >
+      <div className="mt-1 space-y-3">
+        {shown && (
+          <img
+            src={shown}
+            alt={file ? 'Preview of the chosen screenshot' : 'Current screenshot'}
+            className="max-h-64 max-w-full rounded-lg border border-stone-200 object-contain"
+          />
+        )}
+        {existingUrl && !file && removing && (
+          <p className="text-sm text-stone-600">The current screenshot will be removed when you save.</p>
+        )}
+        <div className="flex flex-wrap items-center gap-3">
+          <input
+            id="screenshot"
+            type="file"
+            accept={SCREENSHOT_TYPES.join(',')}
+            onChange={(e) => onFile(e.target.files?.[0] ?? null)}
+            className="text-sm text-stone-700 file:mr-3 file:rounded-md file:border-0 file:bg-stone-100 file:px-3 file:py-1.5 file:text-sm file:font-medium hover:file:bg-stone-200"
+          />
+          {file && (
+            <Button type="button" variant="secondary" onClick={() => onFile(null)}>
+              Clear choice
+            </Button>
+          )}
+          {existingUrl && !file && (
+            <Button type="button" variant="secondary" onClick={onToggleRemove}>
+              {removing ? 'Keep screenshot' : 'Remove screenshot'}
+            </Button>
+          )}
+        </div>
+      </div>
+    </Field>
+  )
+}
 
 const EMPTY = { title: '', problem: '', ai_tool: '', department_id: '', hours_saved_per_week: '' }
 
@@ -22,6 +89,11 @@ export function UseCaseFormPage() {
   const [errors, setErrors] = useState({})
   const [error, setError] = useState('')
   const [submitting, setSubmitting] = useState(false)
+  const [file, setFile] = useState(null)
+  const [fileError, setFileError] = useState('')
+  const [existingPath, setExistingPath] = useState(null)
+  const [existingUrl, setExistingUrl] = useState('')
+  const [removing, setRemoving] = useState(false)
 
   useEffect(() => {
     let active = true
@@ -46,6 +118,12 @@ export function UseCaseFormPage() {
             hours_saved_per_week: String(Number(existing.hours_saved_per_week)),
           })
           setReview({ status: existing.status, manager_comment: existing.manager_comment })
+          if (existing.screenshot_path) {
+            setExistingPath(existing.screenshot_path)
+            screenshotUrl(existing.screenshot_path)
+              .then((url) => active && setExistingUrl(url))
+              .catch(() => {})
+          }
         } else {
           setValues({ ...EMPTY, department_id: profile?.department_id ?? '' })
         }
@@ -64,24 +142,42 @@ export function UseCaseFormPage() {
 
   const set = (key) => (e) => setValues((v) => ({ ...v, [key]: e.target.value }))
 
+  function chooseFile(picked) {
+    setFile(picked)
+    setFileError(validateScreenshot(picked))
+  }
+
   async function handleSubmit(e) {
     e.preventDefault()
     if (submitting) return
     setError('')
     const found = validateUseCase(values)
     setErrors(found)
-    if (Object.keys(found).length) return
+    const badFile = validateScreenshot(file)
+    setFileError(badFile)
+    if (Object.keys(found).length || badFile) return
 
     setSubmitting(true)
     try {
       const payload = buildUseCasePayload(values)
+      let useCaseId = id
       if (isEdit) await updateUseCase(id, payload)
       else {
         const created = await createUseCase(payload)
+        useCaseId = created.id
         // Runs in the background; My use cases shows the category when it lands.
         categorizeUseCase({ id: created.id, title: payload.title, problem: payload.problem })
       }
-      navigate('/my-use-cases', { state: { notice: isEdit ? 'Use case updated.' : 'Use case added.' } })
+
+      // The use case is saved; a failed image step must not undo that.
+      let notice = isEdit ? 'Use case updated.' : 'Use case added.'
+      try {
+        if (file) await attachScreenshot({ userId: user.id, useCaseId, file, oldPath: existingPath })
+        else if (removing && existingPath) await removeScreenshot({ useCaseId, path: existingPath })
+      } catch (err) {
+        notice += ` The screenshot was not saved: ${friendlyError(err)}`
+      }
+      navigate('/my-use-cases', { state: { notice } })
     } catch (err) {
       setError(friendlyError(err))
       setSubmitting(false)
@@ -170,6 +266,15 @@ export function UseCaseFormPage() {
             />
           </Field>
         </div>
+
+        <ScreenshotField
+          file={file}
+          onFile={chooseFile}
+          error={fileError}
+          existingUrl={existingUrl}
+          removing={removing}
+          onToggleRemove={() => setRemoving((r) => !r)}
+        />
 
         <div className="flex items-center gap-3 pt-2">
           <Button type="submit" disabled={submitting}>
