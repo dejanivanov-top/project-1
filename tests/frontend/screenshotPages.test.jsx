@@ -94,6 +94,23 @@ describe('Screenshot on the use case form', () => {
       expect(api.attachScreenshot).not.toHaveBeenCalled()
     })
 
+    it('asks for a preview link that lasts an hour', async () => {
+      renderApp('/my-use-cases/c1/edit')
+      await screen.findByAltText('Current screenshot')
+      expect(api.screenshotUrl).toHaveBeenCalledWith('user-1/c1/1.png', 3600)
+    })
+
+    it('still offers Remove when the preview cannot be loaded', async () => {
+      api.screenshotUrl.mockRejectedValueOnce(new Error('not found'))
+      const user = userEvent.setup()
+      renderApp('/my-use-cases/c1/edit')
+      expect(await screen.findByText(/its preview could not be loaded/)).toBeInTheDocument()
+      expect(screen.queryByAltText('Current screenshot')).not.toBeInTheDocument()
+      await user.click(screen.getByRole('button', { name: 'Remove screenshot' }))
+      await user.click(screen.getByRole('button', { name: 'Save changes' }))
+      await waitFor(() => expect(api.removeScreenshot).toHaveBeenCalledWith({ useCaseId: 'c1', path: 'user-1/c1/1.png' }))
+    })
+
     it('replaces it with a new image', async () => {
       const user = userEvent.setup()
       renderApp('/my-use-cases/c1/edit')
@@ -118,6 +135,20 @@ describe('Screenshot on the review page', () => {
     id, title, problem: 'P', ai_tool: 'Claude', category: null, hours_saved_per_week: 1, status: 'Idea',
     manager_comment: null, screenshot_path, created_at: '2026-12-15', department_id: 'd-sales',
     author: { full_name: 'Emma' }, departments: { name: 'Sales' },
+  })
+
+  it('stays closed when hidden before the image has loaded', async () => {
+    api.fetchAllUseCases.mockResolvedValue([row('a', 'With image', 'u/a/1.png')])
+    let finish
+    api.screenshotUrl.mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)))
+    const user = userEvent.setup()
+    renderApp('/review', asManager)
+    const item = within(await screen.findByRole('list')).getAllByRole('listitem')[0]
+    await user.click(within(item).getByRole('button', { name: 'View screenshot' }))
+    await user.click(within(item).getByRole('button', { name: 'Hide screenshot' }))
+    finish('https://signed.example/late')
+    await waitFor(() => expect(within(item).getByRole('button', { name: 'View screenshot' })).toBeInTheDocument())
+    expect(within(item).queryByAltText('Screenshot attached to this use case')).not.toBeInTheDocument()
   })
 
   it('offers "View screenshot" only where there is one, and opens it', async () => {

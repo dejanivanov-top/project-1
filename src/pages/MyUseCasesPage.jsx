@@ -11,8 +11,8 @@ function formatHours(h) {
 }
 
 function UseCaseRow({ useCase, onDeleted }) {
-  // A use case created moments ago may still be waiting for its category.
-  const [pending, setPending] = useState(() => !useCase.category && pendingCategory(useCase.id) !== null)
+  // A use case created or edited moments ago may still be waiting for its category.
+  const [pending, setPending] = useState(() => pendingCategory(useCase.id) !== null)
   const [category, setCategory] = useState(useCase.category)
   const [confirming, setConfirming] = useState(false)
   const [deleting, setDeleting] = useState(false)

@@ -4,7 +4,7 @@ import { validateScreenshot } from '../../src/lib/validation'
 
 // Storage and table calls, recorded so each test can check what was sent.
 const calls = vi.hoisted(() => ({ upload: [], remove: [], update: [], signed: [] }))
-const fail = vi.hoisted(() => ({ upload: null, update: null }))
+const fail = vi.hoisted(() => ({ upload: null, update: null, remove: null }))
 
 vi.mock('../../src/lib/supabase', () => ({
   supabase: {
@@ -16,7 +16,7 @@ vi.mock('../../src/lib/supabase', () => ({
         },
         remove: async (paths) => {
           calls.remove.push({ bucket, paths })
-          return { error: null }
+          return { error: fail.remove }
         },
         createSignedUrl: async (path, seconds) => {
           calls.signed.push({ bucket, path, seconds })
@@ -43,6 +43,7 @@ beforeEach(() => {
   for (const key of Object.keys(calls)) calls[key].length = 0
   fail.upload = null
   fail.update = null
+  fail.remove = null
 })
 
 describe('validateScreenshot', () => {
@@ -58,16 +59,23 @@ describe('validateScreenshot', () => {
 })
 
 describe('screenshot storage calls', () => {
-  it('builds the path from the author, the use case and the file type', () => {
-    expect(api.screenshotPathFor({ userId: 'u', useCaseId: 'c', file: png(), now: 42 })).toBe('u/c/42.png')
+  it('uses one fixed path per use case, so there is only ever one file', () => {
+    expect(api.screenshotPathFor({ userId: 'u', useCaseId: 'c' })).toBe('u/c/screenshot')
   })
 
-  it('uploads to the private bucket, records the path, then removes the old image', async () => {
-    const path = await api.attachScreenshot({ userId: 'u', useCaseId: 'c', file: png(), oldPath: 'u/c/1.png' })
-    expect(path).toMatch(/^u\/c\/\d+\.png$/)
-    expect(calls.upload[0]).toMatchObject({ bucket: 'screenshots', path, opts: { contentType: 'image/png', upsert: false } })
+  it('uploads a first image to the private bucket and records its path', async () => {
+    const path = await api.attachScreenshot({ userId: 'u', useCaseId: 'c', file: png() })
+    expect(path).toBe('u/c/screenshot')
+    expect(calls.upload[0]).toMatchObject({ bucket: 'screenshots', path, opts: { contentType: 'image/png', upsert: true } })
     expect(calls.update[0]).toEqual({ values: { screenshot_path: path }, column: 'id', value: 'c' })
-    expect(calls.remove).toEqual([{ bucket: 'screenshots', paths: ['u/c/1.png'] }])
+    expect(calls.remove).toEqual([])
+  })
+
+  it('replaces an image by overwriting the same file, with nothing to clean up', async () => {
+    await api.attachScreenshot({ userId: 'u', useCaseId: 'c', file: png(), oldPath: 'u/c/screenshot' })
+    expect(calls.upload[0].path).toBe('u/c/screenshot')
+    expect(calls.update).toEqual([])
+    expect(calls.remove).toEqual([])
   })
 
   it('removes the new file again if recording it on the use case fails', async () => {
@@ -83,9 +91,14 @@ describe('screenshot storage calls', () => {
   })
 
   it('removing clears the path first, then deletes the file', async () => {
-    await api.removeScreenshot({ useCaseId: 'c', path: 'u/c/1.png' })
+    await api.removeScreenshot({ useCaseId: 'c', path: 'u/c/screenshot' })
     expect(calls.update[0].values).toEqual({ screenshot_path: null })
-    expect(calls.remove[0].paths).toEqual(['u/c/1.png'])
+    expect(calls.remove[0].paths).toEqual(['u/c/screenshot'])
+  })
+
+  it('reports a file that could not be deleted', async () => {
+    fail.remove = new Error('storage down')
+    await expect(api.removeScreenshot({ useCaseId: 'c', path: 'u/c/screenshot' })).rejects.toThrow('storage down')
   })
 
   it('makes a short-lived signed link to view an image', async () => {

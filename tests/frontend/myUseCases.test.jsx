@@ -113,11 +113,7 @@ describe('Use case form', () => {
     await user.click(screen.getByRole('button', { name: 'Add use case' }))
 
     await waitFor(() =>
-      expect(api.categorizeUseCase).toHaveBeenCalledWith({
-        id: 'new',
-        title: 'Summarise tickets',
-        problem: 'Too many tickets to read',
-      }),
+      expect(api.categorizeUseCase).toHaveBeenCalledWith({ id: 'new' }),
     )
     // The payload sent to the database never carries a category.
     expect(api.createUseCase.mock.calls[0][0]).not.toHaveProperty('category')
@@ -144,6 +140,19 @@ describe('Use case form', () => {
     expect(within(second).getByText('Uncategorized')).toBeInTheDocument()
   })
 
+  it('shows "Categorizing…" instead of the old category while an edit is re-categorized', async () => {
+    api.fetchMyUseCases.mockResolvedValue([{ ...rows[0], category: 'Writing' }])
+    let finish
+    const request = new Promise((resolve) => (finish = resolve))
+    api.pendingCategory.mockImplementation((id) => (id === 'u2' ? request : null))
+    renderApp('/my-use-cases')
+    const item = within(await screen.findByRole('list', { name: 'My use cases' })).getAllByRole('listitem')[0]
+    expect(within(item).getByText('Categorizing…')).toBeInTheDocument()
+    expect(within(item).queryByText('Writing')).not.toBeInTheDocument()
+    finish('Coding')
+    expect(await within(item).findByText('Coding')).toBeInTheDocument()
+  })
+
   it('shows "Categorizing…" for a new use case, then its category when it arrives', async () => {
     let finish
     const request = new Promise((resolve) => (finish = resolve))
@@ -160,6 +169,38 @@ describe('Use case form', () => {
     api.fetchMyUseCase.mockResolvedValue(null)
     renderApp('/my-use-cases/someone-else/edit')
     expect(await screen.findByRole('heading', { name: 'Use case not found' })).toBeInTheDocument()
+  })
+
+  describe('re-categorizing after an edit', () => {
+    beforeEach(() => {
+      api.updateUseCase.mockResolvedValue({ id: 'u1' })
+      api.fetchMyUseCase.mockResolvedValue({
+        id: 'u1', title: 'Draft follow-up emails', problem: 'Writing emails takes long', ai_tool: 'ChatGPT',
+        department_id: 'd-it', hours_saved_per_week: '1', status: 'Idea', manager_comment: null,
+      })
+    })
+
+    it('categorizes again when the title changes', async () => {
+      const user = userEvent.setup()
+      renderApp('/my-use-cases/u1/edit')
+      const title = await screen.findByLabelText('Title')
+      await user.clear(title)
+      await user.type(title, 'Python script to reconcile invoices')
+      await user.click(screen.getByRole('button', { name: 'Save changes' }))
+      await waitFor(() => expect(api.updateUseCase).toHaveBeenCalledTimes(1))
+      expect(api.categorizeUseCase).toHaveBeenCalledWith({ id: 'u1' })
+    })
+
+    it('keeps the category when only the hours change', async () => {
+      const user = userEvent.setup()
+      renderApp('/my-use-cases/u1/edit')
+      const hours = await screen.findByLabelText('Hours saved per week')
+      await user.clear(hours)
+      await user.type(hours, '3')
+      await user.click(screen.getByRole('button', { name: 'Save changes' }))
+      await waitFor(() => expect(api.updateUseCase).toHaveBeenCalledTimes(1))
+      expect(api.categorizeUseCase).not.toHaveBeenCalled()
+    })
   })
 
   it('shows status and manager comment read-only when editing', async () => {

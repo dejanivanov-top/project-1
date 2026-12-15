@@ -1,9 +1,13 @@
-// categorize-use-case: asks Claude for one category for a use case and, when a
-// use_case_id is given, saves it in use_cases.category.
+// categorize-use-case: asks Claude for one category for a stored use case and
+// saves it in use_cases.category.
 //
 // Request (POST, JSON, with the user's Authorization: Bearer <access token>):
-//   { "title": "...", "problem": "...", "use_case_id": "<uuid, optional>" }
-// Response: { "category": "Writing" }
+//   { "use_case_id": "<uuid>" }
+// Response: { "category": "Writing", "cached": false }
+//
+// The title and problem always come from the database (only rows the caller
+// can read). If the category already belongs to the current text, it is
+// returned without calling Claude, so a user causes at most one call per edit.
 //
 // Secrets: ANTHROPIC_API_KEY (set with `supabase secrets set`), optional
 // CATEGORIZE_MODEL. SUPABASE_URL, SUPABASE_ANON_KEY and SUPABASE_SERVICE_ROLE_KEY
@@ -72,30 +76,29 @@ Deno.serve(async (req) => {
   try {
     body = await req.json()
   } catch {
-    return json({ error: 'Send a JSON body with title and problem.' }, 400)
+    return json({ error: 'Send a JSON body with use_case_id.' }, 400)
   }
   const input = parseInput(body)
   if (!input.ok) return json({ error: input.error }, 400)
-  let { title, problem } = input.value
   const useCaseId = input.value.use_case_id
 
-  // When saving, categorize the stored row, not what the request says, and only
-  // rows the caller can read (their own, or any row for a manager).
-  if (useCaseId) {
-    const { data: row, error } = await userClient
-      .from('use_cases')
-      .select('id, title, problem')
-      .eq('id', useCaseId)
-      .maybeSingle()
-    if (error) return json({ error: 'Could not load the use case.' }, 500)
-    if (!row) return json({ error: 'Use case not found.' }, 404)
-    title = row.title
-    problem = row.problem
+  // Read as the caller, so RLS decides which use cases they may categorize.
+  const { data: row, error: readError } = await userClient
+    .from('use_cases')
+    .select('id, title, problem, category, text_hash, categorized_hash')
+    .eq('id', useCaseId)
+    .maybeSingle()
+  if (readError) return json({ error: 'Could not load the use case.' }, 500)
+  if (!row) return json({ error: 'Use case not found.' }, 404)
+
+  // Already categorized for this exact text: no new Claude call.
+  if (row.category && row.categorized_hash === row.text_hash) {
+    return json({ category: row.category, cached: true })
   }
 
   let category: string
   try {
-    category = normalizeCategory(await askClaude(title, problem))
+    category = normalizeCategory(await askClaude(row.title, row.problem))
   } catch (err) {
     const name = err instanceof Error ? err.name : 'Error'
     const status = err instanceof Anthropic.APIError ? err.status : undefined
@@ -103,17 +106,23 @@ Deno.serve(async (req) => {
     return json({ error: 'The AI service could not categorize this use case right now.' }, 502)
   }
 
-  if (useCaseId) {
-    // The category column is locked for users; only the server writes it.
-    const admin = createClient(url, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, {
-      auth: { persistSession: false },
-    })
-    const { error } = await admin.from('use_cases').update({ category }).eq('id', useCaseId)
-    if (error) {
-      console.error('save category failed', error.code)
-      return json({ error: 'Could not save the category.' }, 500)
-    }
+  // The category column is locked for users; only the server writes it. Save
+  // only if the title and problem are still the text Claude categorized, so an
+  // old answer never overwrites the category of newer text.
+  const admin = createClient(url, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, {
+    auth: { persistSession: false },
+  })
+  const { data: saved, error: saveError } = await admin
+    .from('use_cases')
+    .update({ category, categorized_hash: row.text_hash })
+    .eq('id', useCaseId)
+    .eq('text_hash', row.text_hash)
+    .select('id')
+  if (saveError) {
+    console.error('save category failed', saveError.code)
+    return json({ error: 'Could not save the category.' }, 500)
   }
+  if (!saved?.length) return json({ error: 'The use case text changed while it was being categorized.' }, 409)
 
-  return json({ category })
+  return json({ category, cached: false })
 })

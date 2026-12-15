@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 
 const inputBase =
   'mt-1 block w-full rounded-lg border bg-white px-3 py-2 text-sm shadow-sm outline-none transition ' +
@@ -126,14 +126,19 @@ export function CategoryBadge({ category, pending = false }) {
 // time it is opened, so an expired link never shows a broken image.
 export function ScreenshotViewer({ path, getUrl }) {
   const [state, setState] = useState({ open: false, url: '', error: '' })
+  // Each opening gets a number; a link that arrives after the viewer was
+  // closed (or reopened) is ignored, so hiding it while loading keeps it hidden.
+  const request = useRef(0)
 
   async function toggle() {
+    const current = ++request.current
     if (state.open) return setState({ open: false, url: '', error: '' })
     setState({ open: true, url: '', error: '' })
     try {
-      setState({ open: true, url: await getUrl(path), error: '' })
+      const url = await getUrl(path)
+      if (request.current === current) setState({ open: true, url, error: '' })
     } catch {
-      setState({ open: true, url: '', error: 'The screenshot could not be loaded.' })
+      if (request.current === current) setState({ open: true, url: '', error: 'The screenshot could not be loaded.' })
     }
   }
 

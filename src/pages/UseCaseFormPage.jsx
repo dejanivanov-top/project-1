@@ -18,7 +18,7 @@ import { Alert, Button, Field, Input, Select, Spinner, StatusBadge, Textarea } f
 
 // The screenshot field: pick one image, preview it, or keep / remove the
 // current one. The image is saved after the use case itself.
-function ScreenshotField({ file, onFile, error, existingUrl, removing, onToggleRemove }) {
+function ScreenshotField({ file, onFile, error, hasExisting, existingUrl, previewFailed, removing, onToggleRemove }) {
   const [preview, setPreview] = useState('')
 
   useEffect(() => {
@@ -47,7 +47,10 @@ function ScreenshotField({ file, onFile, error, existingUrl, removing, onToggleR
             className="max-h-64 max-w-full rounded-lg border border-stone-200 object-contain"
           />
         )}
-        {existingUrl && !file && removing && (
+        {hasExisting && !file && !removing && previewFailed && (
+          <p className="text-sm text-stone-600">A screenshot is attached, but its preview could not be loaded.</p>
+        )}
+        {hasExisting && !file && removing && (
           <p className="text-sm text-stone-600">The current screenshot will be removed when you save.</p>
         )}
         <div className="flex flex-wrap items-center gap-3">
@@ -63,7 +66,7 @@ function ScreenshotField({ file, onFile, error, existingUrl, removing, onToggleR
               Clear choice
             </Button>
           )}
-          {existingUrl && !file && (
+          {hasExisting && !file && (
             <Button type="button" variant="secondary" onClick={onToggleRemove}>
               {removing ? 'Keep screenshot' : 'Remove screenshot'}
             </Button>
@@ -93,6 +96,8 @@ export function UseCaseFormPage() {
   const [fileError, setFileError] = useState('')
   const [existingPath, setExistingPath] = useState(null)
   const [existingUrl, setExistingUrl] = useState('')
+  const [previewFailed, setPreviewFailed] = useState(false)
+  const [original, setOriginal] = useState(null) // title + problem as loaded
   const [removing, setRemoving] = useState(false)
 
   useEffect(() => {
@@ -118,11 +123,13 @@ export function UseCaseFormPage() {
             hours_saved_per_week: String(Number(existing.hours_saved_per_week)),
           })
           setReview({ status: existing.status, manager_comment: existing.manager_comment })
+          setOriginal({ title: existing.title, problem: existing.problem })
           if (existing.screenshot_path) {
             setExistingPath(existing.screenshot_path)
-            screenshotUrl(existing.screenshot_path)
+            // Valid for an hour, long enough for an editing session.
+            screenshotUrl(existing.screenshot_path, 3600)
               .then((url) => active && setExistingUrl(url))
-              .catch(() => {})
+              .catch(() => active && setPreviewFailed(true))
           }
         } else {
           setValues({ ...EMPTY, department_id: profile?.department_id ?? '' })
@@ -161,12 +168,17 @@ export function UseCaseFormPage() {
     try {
       const payload = buildUseCasePayload(values)
       let useCaseId = id
-      if (isEdit) await updateUseCase(id, payload)
-      else {
+      if (isEdit) {
+        await updateUseCase(id, payload)
+        // New text needs a new category; other edits keep the current one.
+        if (original && (payload.title !== original.title || payload.problem !== original.problem)) {
+          categorizeUseCase({ id })
+        }
+      } else {
         const created = await createUseCase(payload)
         useCaseId = created.id
         // Runs in the background; My use cases shows the category when it lands.
-        categorizeUseCase({ id: created.id, title: payload.title, problem: payload.problem })
+        categorizeUseCase({ id: created.id })
       }
 
       // The use case is saved; a failed image step must not undo that.
@@ -271,7 +283,9 @@ export function UseCaseFormPage() {
           file={file}
           onFile={chooseFile}
           error={fileError}
+          hasExisting={Boolean(existingPath)}
           existingUrl={existingUrl}
+          previewFailed={previewFailed}
           removing={removing}
           onToggleRemove={() => setRemoving((r) => !r)}
         />

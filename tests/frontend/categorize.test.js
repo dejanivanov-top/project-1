@@ -2,6 +2,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   buildUserMessage,
   CATEGORIES,
+  clip,
+  MAX_PROBLEM_LENGTH,
+  MAX_TITLE_LENGTH,
   normalizeCategory,
   parseInput,
 } from '../../supabase/functions/categorize-use-case/categories.ts'
@@ -38,22 +41,21 @@ describe('categorize-use-case helpers', () => {
     expect(normalizeCategory(42)).toBe('Other')
   })
 
-  it('requires a title and a problem', () => {
+  it('accepts only a use case id, never text to categorize', () => {
+    const id = '6d57b4be-2930-4e04-bbff-aa0ee2e0ce59'
     expect(parseInput(null).ok).toBe(false)
-    expect(parseInput({ title: ' ', problem: 'x' }).ok).toBe(false)
-    expect(parseInput({ title: 'x' }).ok).toBe(false)
-    expect(parseInput({ title: ' A ', problem: ' B ' })).toEqual({
-      ok: true,
-      value: { title: 'A', problem: 'B', use_case_id: null },
-    })
+    expect(parseInput({ title: 'Anything', problem: 'Bill me' }).ok).toBe(false)
+    expect(parseInput({ use_case_id: 'nope' }).ok).toBe(false)
+    expect(parseInput({ use_case_id: id, title: 'ignored' })).toEqual({ ok: true, value: { use_case_id: id } })
   })
 
-  it('rejects text that is too long and a use_case_id that is not a UUID', () => {
-    expect(parseInput({ title: 'x'.repeat(301), problem: 'p' }).ok).toBe(false)
-    expect(parseInput({ title: 't', problem: 'x'.repeat(4001) }).ok).toBe(false)
-    expect(parseInput({ title: 't', problem: 'p', use_case_id: 'nope' }).ok).toBe(false)
-    const id = '6d57b4be-2930-4e04-bbff-aa0ee2e0ce59'
-    expect(parseInput({ title: 't', problem: 'p', use_case_id: id }).value.use_case_id).toBe(id)
+  it('trims long text instead of refusing it', () => {
+    expect(clip('  short  ', 10)).toBe('short')
+    expect(clip('x'.repeat(12), 10)).toBe('x'.repeat(10) + ' …')
+    const message = buildUserMessage({ title: 't'.repeat(MAX_TITLE_LENGTH + 50), problem: 'p'.repeat(MAX_PROBLEM_LENGTH + 1000) })
+    expect(message).toContain('t'.repeat(MAX_TITLE_LENGTH) + ' …</title>')
+    expect(message).toContain('p'.repeat(MAX_PROBLEM_LENGTH) + ' …</problem>')
+    expect(message.length).toBeLessThan(MAX_TITLE_LENGTH + MAX_PROBLEM_LENGTH + 100)
   })
 
   it('wraps the use case as data for the model', () => {
@@ -69,13 +71,13 @@ describe('categorizeUseCase (frontend call)', () => {
     failRequest = false
   })
 
-  it('calls the Edge Function with the id, title and problem and returns the category', async () => {
+  it('calls the Edge Function with only the use case id and returns the category', async () => {
     invoke.mockResolvedValue({ data: { category: 'Writing' }, error: null })
     const request = categorizeUseCase({ id: 'u1', title: 'T', problem: 'P' })
     expect(pendingCategory('u1')).toBe(request)
     await expect(request).resolves.toBe('Writing')
     expect(invoke).toHaveBeenCalledWith('categorize-use-case', {
-      body: { use_case_id: 'u1', title: 'T', problem: 'P' },
+      body: { use_case_id: 'u1' },
     })
     expect(pendingCategory('u1')).toBeNull()
   })
