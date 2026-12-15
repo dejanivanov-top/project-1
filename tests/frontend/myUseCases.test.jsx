@@ -60,7 +60,7 @@ describe('My use cases', () => {
     expect(api.deleteUseCase).not.toHaveBeenCalled()
 
     await user.click(within(first).getByRole('button', { name: 'Yes, delete' }))
-    expect(api.deleteUseCase).toHaveBeenCalledWith('u2')
+    expect(api.deleteUseCase).toHaveBeenCalledWith('u2', null)
     await waitFor(() => expect(screen.queryByText('Newest case')).not.toBeInTheDocument())
   })
 })

@@ -10,7 +10,7 @@ AI use-case tracker: employees log how they use AI at work, a manager reviews th
 
 - Vite + React 19 (JavaScript, no TypeScript), React Router, `@supabase/supabase-js`, Tailwind CSS v4 (via `@tailwindcss/vite`). Tests: Vitest + Testing Library (jsdom).
 - `npm run dev` starts the dev server, `npm run build` builds to `dist/`, `npm run lint` runs ESLint and `npm test` runs the Vitest suite in `tests/`.
-- Database security tests: run [tests/database/security_test.sql](tests/database/security_test.sql) in the Supabase SQL editor (or through the MCP `execute_sql`). It rolls back and ends with `ALL SECURITY TESTS PASSED`.
+- Database security tests: run [tests/database/security_test.sql](tests/database/security_test.sql) in the Supabase SQL editor (or through the MCP `execute_sql`). It rolls back and ends with `ALL SECURITY TESTS PASSED`. [tests/database/storage_test.sql](tests/database/storage_test.sql) does the same for the screenshot bucket and ends with `ALL STORAGE TESTS PASSED`.
 - `.env` (git-ignored) holds `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`; see `.env.example`. Vercel needs the same two variables (Project Settings → Environment Variables).
 - `package.json` pins `@babel/core` through `overrides`, because `@babel/core` 7.29.20 was published without its matching `@babel/helpers`. Remove the pin once a fixed release exists.
 
@@ -30,6 +30,7 @@ AI use-case tracker: employees log how they use AI at work, a manager reviews th
 - Manager review (`/review`) loads every use case with the author name (`author:profiles(full_name)`), filters on the client, and keeps the filters in the address (`?status=&department=`). Saving sends only `status` and `manager_comment` (`src/lib/review.js`).
 - Manager dashboard (`/dashboard`) computes every card in the browser from the rows managers can read, using pure functions in `src/lib/dashboard.js`. Hours count **only `In use`** use cases. To add or change a dashboard card, use the project skill `/new-dashboard-card` ([.claude/skills/new-dashboard-card/SKILL.md](.claude/skills/new-dashboard-card/SKILL.md)): it holds the conventions, the steps and a SQL cross-check query for every card.
 - Auto-categorization: after a create, `categorizeUseCase` (`src/lib/api.js`) calls the Edge Function `categorize-use-case` in the background. The function asks Claude for one category and saves it with the service role; the guard trigger stops users from setting `category` themselves. A failure leaves the use case "Uncategorized" and never blocks the create.
+- Screenshots: one image per use case in the private Storage bucket `screenshots`, at `<author id>/<use case id>/<file>`. The bucket allows only PNG, JPEG, WebP and GIF up to 5 MB. Storage policies let only the author upload, replace or delete, and the author and managers view, through short-lived signed links (`screenshotUrl` in `src/lib/api.js`). The image is saved after the use case; a failed upload never undoes the save. Deleting a use case deletes its image.
 - `vercel.json` builds the app and rewrites every path to `index.html`, so refreshing a page doesn't return a 404.
 
 ## Workflow
@@ -50,7 +51,7 @@ The table and column names are fixed by the course, so keep them. You may add co
 
 - `departments`: `id` uuid PK, `name` text (for example Sales, Marketing, Finance, HR, IT)
 - `profiles`: `id` uuid PK → `auth.users`, `full_name` text (entered at sign-up), `department_id` → departments, `role` text (`employee` | `manager`, default `employee`), `created_at` timestamptz default now()
-- `use_cases`: `id` uuid PK, `user_id` → profiles (the author), `title` text required, `problem` text required, `ai_tool` (`ChatGPT` | `Claude` | `Copilot` | `Gemini` | `Other`), `department_id` → departments, `hours_saved_per_week` numeric ≥ 0, `status` (`Idea` | `Testing` | `In use` | `Rejected`, default `Idea`), `manager_comment` text optional, `created_at` default now(), `updated_at` set on every change
+- `use_cases`: `id` uuid PK, `user_id` → profiles (the author), `title` text required, `problem` text required, `ai_tool` (`ChatGPT` | `Claude` | `Copilot` | `Gemini` | `Other`), `department_id` → departments, `hours_saved_per_week` numeric ≥ 0, `status` (`Idea` | `Testing` | `In use` | `Rejected`, default `Idea`), `manager_comment` text optional, `created_at` default now(), `updated_at` set on every change. Added columns: `category` (set only by the categorize-use-case function) and `screenshot_path` (the author's image in Storage, or null)
 
 All schema SQL, triggers and RLS policies go in `supabase/migrations/`, so the database can be rebuilt from the repository alone.
 
