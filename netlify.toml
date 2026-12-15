@@ -1,0 +1,13 @@
+[build]
+  command = "npm run build"
+  publish = "dist"
+
+[build.environment]
+  NODE_VERSION = "22"
+
+# Single-page app: serve index.html for every path so refreshing any page
+# does not return a 404. Real files in dist/ are still served first.
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
