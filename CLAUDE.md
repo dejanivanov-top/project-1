@@ -1,0 +1,53 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Project
+
+AI use-case tracker: employees log how they use AI at work, a manager reviews the entries, and a dashboard shows the hours AI saves per week, broken down by tool and by department. It is a Supabase-backed web app deployed on Netlify (free tier).
+
+Status: no app code yet. When the frontend is scaffolded, add its stack and its build, lint and test commands here.
+
+## Workflow
+
+- Start every feature with `/spec <short idea>` ([.claude/commands/spec.md](.claude/commands/spec.md)). It needs a clean working tree. It creates a `claude/feature/<slug>` branch and writes `_specs/<slug>.md` from [_specs/template.md](_specs/template.md). Plan from that spec.
+- Work on feature branches and merge to `main` through pull requests. Never commit straight to `main`.
+- Each spec asks for tests in `./tests`.
+
+## Roles
+
+- **employee**: every new sign-up gets this role. An employee can create, read, edit and delete only their own use cases. They can see the status and manager comment on those use cases but cannot change them.
+- **manager**: someone becomes a manager only when the role is set by hand in the Supabase dashboard. Users can never choose or change their own role. A manager can read all use cases, filter them by status and department, change the status, add or edit a comment, and see the dashboard.
+
+## Data model (keep these names)
+
+The table and column names are fixed by the course, so keep them. You may add columns.
+
+- `departments`: `id` uuid PK, `name` text (for example Sales, Marketing, Finance, HR, IT)
+- `profiles`: `id` uuid PK → `auth.users`, `full_name` text (entered at sign-up), `department_id` → departments, `role` text (`employee` | `manager`, default `employee`), `created_at` timestamptz default now()
+- `use_cases`: `id` uuid PK, `user_id` → profiles (the author), `title` text required, `problem` text required, `ai_tool` (`ChatGPT` | `Claude` | `Copilot` | `Gemini` | `Other`), `department_id` → departments, `hours_saved_per_week` numeric ≥ 0, `status` (`Idea` | `Testing` | `In use` | `Rejected`, default `Idea`), `manager_comment` text optional, `created_at` default now(), `updated_at` set on every change
+
+All schema SQL, triggers and RLS policies go in `supabase/migrations/`, so the database can be rebuilt from the repository alone.
+
+Supabase project: `ai-use-case-tracker` (ref `ftcmddrufkebdddabzeq`, eu-central-1).
+
+## Security rules (enforced in the database, never only in the UI)
+
+- RLS is on for every table.
+- Employees can select, insert, update and delete only rows where `user_id = auth.uid()`. UPDATE policies need both `USING` and `WITH CHECK`.
+- Employees cannot change `status` or `manager_comment`, even on their own rows. RLS is per row, not per column, so enforce this with a trigger or a database function. Explain the options before writing one.
+- Managers can read all use cases and update `status` and `manager_comment`.
+- A trigger creates each new profile with role `employee`, whatever the client sends. Users cannot update their own `role`.
+- All logged-in users can read `departments`.
+- Base role checks on the `profiles.role` column, never on `user_metadata`, which users can edit.
+- The frontend uses only the anon (publishable) key. The `service_role` key never goes in frontend code, the repository or Netlify.
+- Test each rule as a real employee user. Reading another employee's use case must fail, and so must changing your own `status`.
+
+## Required features
+
+- Email and password auth: sign up, log in and log out. Pages behind login redirect to the login page.
+- My use cases: the user's own use cases, newest first, showing title, tool, hours and status. Create, edit and delete forms. The department dropdown is loaded from the database.
+- Manager review: all use cases with the author's name, status and department filters, status changes and a comment.
+- Manager dashboard: total hours per week (status `In use` only), count of use cases per status, hours by department, and the most used AI tools. Cards or tables are enough.
+- At least 10 sample use cases across at least 3 departments.
+- A footer link to the GitHub repository.
