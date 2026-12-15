@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
 import { useAuth } from '../auth/AuthContext'
-import { deleteUseCase, fetchMyUseCases } from '../lib/api'
+import { deleteUseCase, fetchMyUseCases, pendingCategory } from '../lib/api'
 import { friendlyError } from '../lib/errors'
-import { Alert, Button, Spinner, StatusBadge } from '../components/ui'
+import { Alert, Button, CategoryBadge, Spinner, StatusBadge } from '../components/ui'
 
 function formatHours(h) {
   const n = Number(h)
@@ -11,9 +11,26 @@ function formatHours(h) {
 }
 
 function UseCaseRow({ useCase, onDeleted }) {
+  // A use case created moments ago may still be waiting for its category.
+  const [pending, setPending] = useState(() => !useCase.category && pendingCategory(useCase.id) !== null)
+  const [category, setCategory] = useState(useCase.category)
   const [confirming, setConfirming] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [error, setError] = useState('')
+
+  useEffect(() => {
+    const request = pendingCategory(useCase.id)
+    if (!request) return
+    let active = true
+    request.then((result) => {
+      if (!active) return
+      if (result) setCategory(result)
+      setPending(false)
+    })
+    return () => {
+      active = false
+    }
+  }, [useCase.id])
 
   async function handleDelete() {
     setDeleting(true)
@@ -44,7 +61,10 @@ function UseCaseRow({ useCase, onDeleted }) {
             )}
           </p>
         </div>
-        <StatusBadge status={useCase.status} />
+        <div className="flex items-center gap-2">
+          <CategoryBadge category={category} pending={pending} />
+          <StatusBadge status={useCase.status} />
+        </div>
       </div>
 
       {useCase.manager_comment && (

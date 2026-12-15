@@ -11,6 +11,8 @@ vi.mock('../../src/lib/api', () => ({
   createUseCase: vi.fn(),
   updateUseCase: vi.fn(),
   deleteUseCase: vi.fn(),
+  categorizeUseCase: vi.fn(),
+  pendingCategory: vi.fn(() => null),
 }))
 
 const rows = [
@@ -27,6 +29,8 @@ beforeEach(() => {
   ])
   api.deleteUseCase.mockResolvedValue()
   api.createUseCase.mockResolvedValue({ id: 'new' })
+  api.categorizeUseCase.mockResolvedValue('Analysis')
+  api.pendingCategory.mockReturnValue(null)
 })
 
 describe('My use cases', () => {
@@ -97,6 +101,59 @@ describe('Use case form', () => {
       hours_saved_per_week: 2.5,
     })
     expect(await screen.findByRole('heading', { name: 'My use cases' })).toBeInTheDocument()
+  })
+
+  it('asks the Edge Function to categorize the new use case after creating it', async () => {
+    const user = userEvent.setup()
+    renderApp('/my-use-cases/new')
+    await user.type(await screen.findByLabelText('Title'), 'Summarise tickets')
+    await user.type(screen.getByLabelText('Problem it solves'), 'Too many tickets to read')
+    await user.selectOptions(screen.getByLabelText('AI tool'), 'Claude')
+    await user.type(screen.getByLabelText('Hours saved per week'), '1')
+    await user.click(screen.getByRole('button', { name: 'Add use case' }))
+
+    await waitFor(() =>
+      expect(api.categorizeUseCase).toHaveBeenCalledWith({
+        id: 'new',
+        title: 'Summarise tickets',
+        problem: 'Too many tickets to read',
+      }),
+    )
+    // The payload sent to the database never carries a category.
+    expect(api.createUseCase.mock.calls[0][0]).not.toHaveProperty('category')
+  })
+
+  it('still adds the use case when categorization fails', async () => {
+    api.categorizeUseCase.mockResolvedValue(null)
+    const user = userEvent.setup()
+    renderApp('/my-use-cases/new')
+    await user.type(await screen.findByLabelText('Title'), 'Summarise tickets')
+    await user.type(screen.getByLabelText('Problem it solves'), 'Too many tickets to read')
+    await user.selectOptions(screen.getByLabelText('AI tool'), 'Claude')
+    await user.type(screen.getByLabelText('Hours saved per week'), '1')
+    await user.click(screen.getByRole('button', { name: 'Add use case' }))
+    expect(await screen.findByText('Use case added.')).toBeInTheDocument()
+  })
+
+  it('shows each use case\'s category, or Uncategorized', async () => {
+    api.fetchMyUseCases.mockResolvedValue([{ ...rows[0], category: 'Writing' }, rows[1]])
+    renderApp('/my-use-cases')
+    const list = await screen.findByRole('list', { name: 'My use cases' })
+    const [first, second] = within(list).getAllByRole('listitem')
+    expect(within(first).getByText('Writing')).toBeInTheDocument()
+    expect(within(second).getByText('Uncategorized')).toBeInTheDocument()
+  })
+
+  it('shows "Categorizing…" for a new use case, then its category when it arrives', async () => {
+    let finish
+    const request = new Promise((resolve) => (finish = resolve))
+    api.pendingCategory.mockImplementation((id) => (id === 'u2' ? request : null))
+    renderApp('/my-use-cases')
+    const list = await screen.findByRole('list', { name: 'My use cases' })
+    const first = within(list).getAllByRole('listitem')[0]
+    expect(within(first).getByText('Categorizing…')).toBeInTheDocument()
+    finish('Automation')
+    expect(await within(first).findByText('Automation')).toBeInTheDocument()
   })
 
   it('shows "not found" when editing a use case that is not yours', async () => {

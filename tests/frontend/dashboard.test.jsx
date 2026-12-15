@@ -2,6 +2,7 @@ import { screen, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import * as api from '../../src/lib/api'
 import {
+  countByCategory,
   countByStatus,
   formatHours,
   hoursByDepartment,
@@ -15,20 +16,21 @@ vi.mock('../../src/lib/api', () => ({
   fetchAllUseCases: vi.fn(),
   fetchDepartments: vi.fn(),
   fetchMyUseCases: vi.fn(async () => []),
+  pendingCategory: vi.fn(() => null),
 }))
 
 // Shared sample for every dashboard card (see the new-dashboard-card skill).
 // Expected numbers below are worked out by hand from this table:
 //
-//  # | dept    | tool    | hours | status
-//  1 | Sales   | ChatGPT | 3     | In use
-//  2 | Sales   | Claude  | 2.5   | Testing
-//  3 | IT      | Claude  | 4.5   | In use
-//  4 | IT      | Gemini  | 6     | Testing
-//  5 | Finance | Copilot | 1.25  | In use
-//  6 | Finance | Claude  | 5     | Idea
-//  7 | HR      | Other   | 1     | Rejected
-//  8 | Sales   | Claude  | 0.15  | In use
+//  # | dept    | tool    | hours | status   | category
+//  1 | Sales   | ChatGPT | 3     | In use   | Writing
+//  2 | Sales   | Claude  | 2.5   | Testing  | Writing
+//  3 | IT      | Claude  | 4.5   | In use   | Coding
+//  4 | IT      | Gemini  | 6     | Testing  | Analysis
+//  5 | Finance | Copilot | 1.25  | In use   | Analysis
+//  6 | Finance | Claude  | 5     | Idea     | Research
+//  7 | HR      | Other   | 1     | Rejected | Other
+//  8 | Sales   | Claude  | 0.15  | In use   | (none yet)
 export const departments = [
   { id: 'd-fin', name: 'Finance' },
   { id: 'd-hr', name: 'HR' },
@@ -36,18 +38,18 @@ export const departments = [
   { id: 'd-sales', name: 'Sales' },
 ]
 
-const row = (id, department_id, ai_tool, hours, status) => ({
-  id, department_id, ai_tool, hours_saved_per_week: String(hours), status,
+const row = (id, department_id, ai_tool, hours, status, category = null) => ({
+  id, department_id, ai_tool, hours_saved_per_week: String(hours), status, category,
 })
 
 export const sample = [
-  row('1', 'd-sales', 'ChatGPT', 3, 'In use'),
-  row('2', 'd-sales', 'Claude', 2.5, 'Testing'),
-  row('3', 'd-it', 'Claude', 4.5, 'In use'),
-  row('4', 'd-it', 'Gemini', 6, 'Testing'),
-  row('5', 'd-fin', 'Copilot', 1.25, 'In use'),
-  row('6', 'd-fin', 'Claude', 5, 'Idea'),
-  row('7', 'd-hr', 'Other', 1, 'Rejected'),
+  row('1', 'd-sales', 'ChatGPT', 3, 'In use', 'Writing'),
+  row('2', 'd-sales', 'Claude', 2.5, 'Testing', 'Writing'),
+  row('3', 'd-it', 'Claude', 4.5, 'In use', 'Coding'),
+  row('4', 'd-it', 'Gemini', 6, 'Testing', 'Analysis'),
+  row('5', 'd-fin', 'Copilot', 1.25, 'In use', 'Analysis'),
+  row('6', 'd-fin', 'Claude', 5, 'Idea', 'Research'),
+  row('7', 'd-hr', 'Other', 1, 'Rejected', 'Other'),
   row('8', 'd-sales', 'Claude', 0.15, 'In use'),
 ]
 
@@ -120,6 +122,33 @@ describe('card 4: most used AI tools (excluding Rejected)', () => {
   })
 })
 
+describe('card 5: use cases per category', () => {
+  it('counts every status, lists all seven categories, most first, then Uncategorized', () => {
+    expect(countByCategory(sample).map((r) => [r.label, r.value])).toEqual([
+      ['Analysis', 2], // #4 Testing and #5 In use: every status counts
+      ['Writing', 2],
+      ['Coding', 1],
+      ['Other', 1], // #7 is Rejected but still counted
+      ['Research', 1],
+      ['Automation', 0],
+      ['Customer support', 0],
+      ['Uncategorized', 1], // #8 has no category yet
+    ])
+  })
+
+  it('leaves out the Uncategorized row when every use case has a category', () => {
+    const rows = countByCategory(sample.filter((r) => r.category))
+    expect(rows.map((r) => r.label)).not.toContain('Uncategorized')
+    expect(rows).toHaveLength(7)
+  })
+
+  it('counts an unknown category value as Uncategorized', () => {
+    const rows = countByCategory([{ id: 'x', category: 'Poetry' }])
+    expect(rows.find((r) => r.label === 'Uncategorized').value).toBe(1)
+    expect(rows.slice(0, 7).every((r) => r.value === 0)).toBe(true)
+  })
+})
+
 describe('bad data (skill convention 6)', () => {
   it('puts a row with a missing department or unknown tool in no bucket, without crashing', () => {
     const odd = [
@@ -147,7 +176,7 @@ describe('Dashboard page', () => {
     profile: { id: 'mgr-1', full_name: 'Mia Manager', role: 'manager' },
   }
 
-  it('shows the four cards with numbers from the data', async () => {
+  it('shows the five cards with numbers from the data', async () => {
     renderApp('/dashboard', asManager)
 
     const total = await screen.findByRole('region', { name: /hours saved per week/i })
@@ -166,6 +195,12 @@ describe('Dashboard page', () => {
     const toolRows = within(tools).getAllByRole('row').slice(1)
     expect(toolRows[0]).toHaveTextContent('Claude')
     expect(toolRows[0]).toHaveTextContent('4.7 h') // 4.65 hours in use, shown with one decimal
+
+    const categories = screen.getByRole('region', { name: /use cases per category/i })
+    const categoryRows = within(categories).getAllByRole('row').slice(1)
+    expect(categoryRows[0]).toHaveTextContent('Analysis')
+    expect(categoryRows[0]).toHaveTextContent('2')
+    expect(within(categories).getByRole('row', { name: /^Uncategorized/ })).toHaveTextContent('1')
   })
 
   it('shows an empty-state hint when there are no use cases', async () => {

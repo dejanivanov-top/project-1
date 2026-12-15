@@ -7,7 +7,7 @@ import { renderApp } from './helpers'
 vi.mock('../../src/lib/supabase', () => ({
   supabase: { auth: { signUp: vi.fn(), signInWithPassword: vi.fn() } },
 }))
-vi.mock('../../src/lib/api', () => ({ fetchMyUseCases: vi.fn(async () => []) }))
+vi.mock('../../src/lib/api', () => ({ fetchMyUseCases: vi.fn(async () => []), pendingCategory: vi.fn(() => null) }))
 
 beforeEach(() => vi.clearAllMocks())
 

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { BreakdownCard, StatCard } from '../components/DashboardCards'
 import { Alert, Spinner } from '../components/ui'
 import { fetchAllUseCases, fetchDepartments } from '../lib/api'
-import { countByStatus, formatHours, hoursByDepartment, toolUsage, totalHoursInUse } from '../lib/dashboard'
+import { countByCategory, countByStatus, formatHours, hoursByDepartment, toolUsage, totalHoursInUse } from '../lib/dashboard'
 import { friendlyError } from '../lib/errors'
 
 // Each card follows the new-dashboard-card skill: its rule is in the label,
@@ -34,6 +34,7 @@ export function DashboardPage() {
       statuses: countByStatus(useCases),
       departments: hoursByDepartment(useCases, departments),
       tools: toolUsage(useCases),
+      categories: countByCategory(useCases),
       count: useCases.length,
     }
   }, [data])
@@ -84,6 +85,13 @@ export function DashboardPage() {
               valueHeader="Use cases"
               detailHeader="In use"
               rows={metrics.tools.map((t) => ({ ...t, detail: `${formatHours(t.hours)} h` }))}
+            />
+            <BreakdownCard
+              title="Use cases per category"
+              rule="All use cases · category set by AI"
+              valueHeader="Use cases"
+              rows={metrics.categories}
+              footer={{ label: 'Total', value: metrics.count }}
             />
           </div>
         </>

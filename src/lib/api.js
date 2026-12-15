@@ -25,7 +25,7 @@ export async function fetchMyUseCases(userId) {
   return unwrap(
     await supabase
       .from('use_cases')
-      .select('id, title, ai_tool, hours_saved_per_week, status, manager_comment, created_at, departments(name)')
+      .select('id, title, ai_tool, category, hours_saved_per_week, status, manager_comment, created_at, departments(name)')
       .eq('user_id', userId)
       .order('created_at', { ascending: false }),
   )
@@ -58,7 +58,7 @@ export async function fetchAllUseCases() {
     await supabase
       .from('use_cases')
       .select(
-        'id, title, problem, ai_tool, hours_saved_per_week, status, manager_comment, created_at, department_id, ' +
+        'id, title, problem, ai_tool, category, hours_saved_per_week, status, manager_comment, created_at, department_id, ' +
           'author:profiles(full_name), departments(name)',
       )
       .order('created_at', { ascending: false }),
@@ -76,4 +76,26 @@ export async function reviewUseCase(id, review) {
   if (error) throw error
   if (!data?.length) throw Object.assign(new Error('This use case was not found.'), { code: 'PGRST116' })
   return data[0]
+}
+
+// Auto-categorization. The categorize-use-case Edge Function asks Claude for a
+// category and saves it itself (users can't write the column). It runs in the
+// background after a create: a failure never blocks or undoes the create, the
+// use case just stays "Uncategorized".
+const pendingCategories = new Map()
+
+export function categorizeUseCase({ id, title, problem }) {
+  const request = supabase.functions
+    .invoke('categorize-use-case', { body: { use_case_id: id, title, problem } })
+    .then(({ data, error }) => (error ? null : (data?.category ?? null)))
+    .catch(() => null)
+    .finally(() => pendingCategories.delete(id))
+  pendingCategories.set(id, request)
+  return request
+}
+
+// The categorization still running for a use case, if any (resolves to the
+// category or null).
+export function pendingCategory(id) {
+  return pendingCategories.get(id) ?? null
 }

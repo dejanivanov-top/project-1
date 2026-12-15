@@ -14,6 +14,13 @@ AI use-case tracker: employees log how they use AI at work, a manager reviews th
 - `.env` (git-ignored) holds `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`; see `.env.example`. Vercel needs the same two variables (Project Settings → Environment Variables).
 - `package.json` pins `@babel/core` through `overrides`, because `@babel/core` 7.29.20 was published without its matching `@babel/helpers`. Remove the pin once a fixed release exists.
 
+## Edge Function
+
+- Code: [supabase/functions/categorize-use-case/](supabase/functions/categorize-use-case/). `categories.ts` holds the pure helpers (tested by Vitest); `index.ts` is the Deno handler.
+- Secrets (set by the owner, never committed): `npx supabase secrets set ANTHROPIC_API_KEY=... --remote=petaafysahnqoveobcde`. Optional `CATEGORIZE_MODEL` overrides the default model `claude-opus-5-5`.
+- Deploy: `npx supabase functions deploy categorize-use-case --remote=petaafysahnqoveobcde --no-verify-jwt` (after `npx supabase login`). The function checks the caller itself with `auth.getUser`, because the gateway JWT check does not accept the new publishable keys and signing keys. The CLI asks for confirmation before changing production (`--yes` skips it, so use it only once the owner has agreed).
+- The service role may only read `id` and write `category` on `use_cases` (migration `grant_service_role_category`); the security migration gives it no other table rights.
+
 ## Frontend layout
 
 - `src/lib/`: the Supabase client, `api.js` (every query), `validation.js` (form rules that mirror the database checks, plus payload builders that never send `status`, `manager_comment` or `role`), `errors.js` (plain-word error messages) and `constants.js` (AI tools, statuses, GitHub URL).
@@ -22,6 +29,7 @@ AI use-case tracker: employees log how they use AI at work, a manager reviews th
 - "My use cases" queries filter by `user_id` as well as relying on RLS, because managers can read every row.
 - Manager review (`/review`) loads every use case with the author name (`author:profiles(full_name)`), filters on the client, and keeps the filters in the address (`?status=&department=`). Saving sends only `status` and `manager_comment` (`src/lib/review.js`).
 - Manager dashboard (`/dashboard`) computes every card in the browser from the rows managers can read, using pure functions in `src/lib/dashboard.js`. Hours count **only `In use`** use cases. To add or change a dashboard card, use the project skill `/new-dashboard-card` ([.claude/skills/new-dashboard-card/SKILL.md](.claude/skills/new-dashboard-card/SKILL.md)): it holds the conventions, the steps and a SQL cross-check query for every card.
+- Auto-categorization: after a create, `categorizeUseCase` (`src/lib/api.js`) calls the Edge Function `categorize-use-case` in the background. The function asks Claude for one category and saves it with the service role; the guard trigger stops users from setting `category` themselves. A failure leaves the use case "Uncategorized" and never blocks the create.
 - `vercel.json` builds the app and rewrites every path to `index.html`, so refreshing a page doesn't return a 404.
 
 ## Workflow
