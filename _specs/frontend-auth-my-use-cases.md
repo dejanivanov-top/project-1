@@ -3,11 +3,11 @@
 branch: claude/feature/frontend-auth-my-use-cases
 
 ## Summary
-Create the web app's frontend and its first two areas: email and password authentication (sign up, log in, log out) and "My use cases", where an employee lists, creates, edits and deletes their own AI use cases. The app talks to Supabase project "Project 1" (`petaafysahnqoveobcde`) with the anon (publishable) key only, and relies on the database's RLS and triggers for every security rule. This feature also sets up the shared page layout (header, navigation, footer with the GitHub link) and the routing, so that refreshing any page on Netlify does not return a 404. The manager review page and dashboard are separate later features; this one only prepares navigation room for them.
+Create the web app's frontend and its first two areas: email and password authentication (sign up, log in, log out) and "My use cases", where an employee lists, creates, edits and deletes their own AI use cases. The app talks to Supabase project "Project 1" (`petaafysahnqoveobcde`) with the anon (publishable) key only, and relies on the database's RLS and triggers for every security rule. This feature also sets up the shared page layout (header, navigation, footer with the GitHub link) and the routing, so that refreshing any page on Vercel does not return a 404. The manager review page and dashboard are separate later features; this one only prepares navigation room for them.
 
 ## Functional Requirements
 - **App setup**
-  - A frontend project in the repository, built as a single-page app that can be deployed to Netlify's free tier.
+  - A frontend project in the repository, built as a single-page app that can be deployed to Vercel's free Hobby plan (originally Netlify; changed when its free credits ran out).
   - The Supabase URL and anon key come from environment settings, not hard-coded secrets. The `service_role` key is never used.
   - CLAUDE.md is updated with the chosen stack and its build, lint and test commands.
 - **Shared layout**
@@ -38,7 +38,7 @@ Create the web app's frontend and its first two areas: email and password authen
 - **Delete**
   - Each own use case can be deleted after an in-page confirmation (not a browser pop-up).
 - **Deployment**
-  - A Netlify configuration that builds the app and serves the app's entry page for every path, so refreshing any page does not return a 404.
+  - A Vercel configuration that builds the app and serves the app's entry page for every path, so refreshing any page does not return a 404.
 
 ## Possible Edge Cases
 - The session expires while a form is open: saving should send the user to log in instead of failing silently.
@@ -60,9 +60,9 @@ Create the web app's frontend and its first two areas: email and password authen
 - The employee never sees use cases created by other users.
 - Status and manager comment set by a manager are visible to the author and cannot be changed by them.
 - The department dropdown shows the departments from the database.
-- Refreshing any page on Netlify does not return a 404.
+- Refreshing any page on Vercel does not return a 404.
 - The footer links to the GitHub repository.
-- No `service_role` key appears in the code, the repository or Netlify settings.
+- No `service_role` key appears in the code, the repository or Vercel settings.
 
 ## Open Questions
 - ~~Frontend stack~~ Decided: Vite + React (JavaScript) + supabase-js, styled with Tailwind, with a client-side router.
