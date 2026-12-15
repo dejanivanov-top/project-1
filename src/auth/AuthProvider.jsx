@@ -41,9 +41,18 @@ export function AuthProvider({ children }) {
     }
   }, [userId])
 
+  // After a deliberate log-out, the next login should start fresh instead of
+  // returning to the page the previous user was on.
+  const [signedOut, setSignedOut] = useState(false)
   const signOut = useCallback(async () => {
+    setSignedOut(true)
     await supabase.auth.signOut()
   }, [])
+  const [lastUserId, setLastUserId] = useState(userId)
+  if (userId !== lastUserId) {
+    setLastUserId(userId)
+    if (userId) setSignedOut(false)
+  }
 
   const value = useMemo(() => {
     const currentProfile = userId && profileUserId === userId ? profile : null
@@ -53,9 +62,10 @@ export function AuthProvider({ children }) {
       profile: currentProfile,
       isManager: currentProfile?.role === 'manager',
       loading: sessionLoading || (Boolean(userId) && profileUserId !== userId),
+      signedOut,
       signOut,
     }
-  }, [session, sessionLoading, userId, profile, profileUserId, signOut])
+  }, [session, sessionLoading, userId, profile, profileUserId, signedOut, signOut])
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }

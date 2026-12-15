@@ -4,10 +4,10 @@ import { Spinner } from '../components/ui'
 
 // Pages behind login: logged-out visitors go to /login and come back after.
 export function RequireAuth() {
-  const { user, loading } = useAuth()
+  const { user, loading, signedOut } = useAuth()
   const location = useLocation()
   if (loading) return <Spinner />
-  if (!user) return <Navigate to="/login" replace state={{ from: location }} />
+  if (!user) return <Navigate to="/login" replace state={signedOut ? null : { from: location }} />
   return <Outlet />
 }
 

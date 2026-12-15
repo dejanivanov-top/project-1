@@ -20,6 +20,7 @@ AI use-case tracker: employees log how they use AI at work, a manager reviews th
 - `src/auth/`: `AuthProvider` (session, plus the profile and role read from `profiles`) and route guards (`RequireAuth`, `PublicOnly`, `RequireManager`).
 - `src/pages/` holds one component per page. `src/components/` holds the layout (header, nav, footer) and small UI pieces.
 - "My use cases" queries filter by `user_id` as well as relying on RLS, because managers can read every row.
+- Manager review (`/review`) loads every use case with the author name (`author:profiles(full_name)`), filters on the client, and keeps the filters in the address (`?status=&department=`). Saving sends only `status` and `manager_comment` (`src/lib/review.js`).
 - `vercel.json` builds the app and rewrites every path to `index.html`, so refreshing a page doesn't return a 404.
 
 ## Workflow
